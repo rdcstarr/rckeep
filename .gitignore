@@ -1,0 +1,22 @@
+node_modules
+dist
+dist-ssr
+*.local
+*.log
+
+# Rust build output and the rclone sidecar downloaded by app/scripts/fetch-rclone.sh
+app/src-tauri/target
+app/src-tauri/binaries
+
+.DS_Store
+.idea
+.vitest
+__pycache__/
+
+# What app/scripts/e2e/window.sh writes by default
+e2e-window/
+
+# Kept on the maintainer's machine: the hosted instance, the planning and the local development setup
+/deploy/
+/openspec/
+.ddev/

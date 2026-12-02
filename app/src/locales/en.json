@@ -1,0 +1,541 @@
+{
+  "app": {
+    "name": "Rckeep"
+  },
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "continue": "Continue",
+    "download": "Download",
+    "delete": "Delete",
+    "open": "Open",
+    "preview": "Preview",
+    "back": "Back"
+  },
+  "errors": {
+    "unreachable": "The storage cannot be reached. Check your internet connection and try again.",
+    "generic": "Something went wrong. Try again."
+  },
+  "stage": {
+    "loading": "Opening Rckeep…",
+    "failed": "Rckeep could not start."
+  },
+  "settings": {
+    "open": "Settings",
+    "title": "Settings",
+    "description": "The account, the storage and the app.",
+    "loading": "Loading the saved connection…",
+    "storageDescription": "Enter a new Access Key ID and Secret Key. The saved connection is replaced only if the new one works.",
+    "unreadable": "The saved connection could not be read.",
+    "plainHttp": "This storage is not reached over an encrypted connection.",
+    "pages": {
+      "account": "Account",
+      "storage": "Storage",
+      "app": "App"
+    }
+  },
+  "connect": {
+    "title": "Add your storage",
+    "description": "Your account keeps its storage's details encrypted and the same on all your Macs. Fill them in and the connection is tested for you.",
+    "fields": {
+      "address": "S3 address",
+      "addressPlaceholder": "https://s3.example.com",
+      "bucket": "Bucket",
+      "bucketPlaceholder": "my-archive",
+      "accessKeyId": "Access Key ID",
+      "secretKey": "Secret Key",
+      "showSecret": "Show the secret key",
+      "hideSecret": "Hide the secret key"
+    },
+    "status": {
+      "idle": "Fill in all four fields and the connection is tested automatically.",
+      "testing": "Testing…",
+      "ok": "Connected",
+      "saving": "Saving…",
+      "tested": "The connection works. Save to use it.",
+      "idleKeys": "Type a new Secret Key and the keys are tested automatically."
+    },
+    "failure": {
+      "unreachable": "This address cannot be reached. Check the address and your internet connection.",
+      "refused": "The storage refused this key. Check the Access Key ID and the Secret Key.",
+      "readOnly": "This key can read but not write. Use a key that can do both.",
+      "notFound": "The bucket was not found. Check its name.",
+      "other": "The connection failed.",
+      "request": "The connection could not be tested. Try again.",
+      "busy": "Not saved yet: finish the running transfers first, then press Save. Closing this window drops what you typed.",
+      "updating": "Not saved: an update is being installed. Press Try again once it is done; if the app restarts, type the key again.",
+      "account": "An account keeps one storage, so its address and bucket cannot change."
+    },
+    "plainHttp": {
+      "title": "This address is not encrypted",
+      "description": "It starts with http:// instead of https://. Anyone on the network between this Mac and the storage can see what is asked for and answer in its place, so what Rckeep is told about your archives cannot be relied on. Use it only on a network you trust, such as your own.",
+      "confirm": "Use it anyway"
+    },
+    "save": "Save"
+  },
+  "create": {
+    "preparing": "Preparing your archive…",
+    "copy": "Copy the words",
+    "copied": "Copied",
+    "copyFailed": "It could not be copied. Try again.",
+    "wordsLabel": "The 24 recovery words",
+    "confirm": {
+      "title": "Check your words",
+      "description": "Type three of the words to show you have saved them.",
+      "word": "Word #{{number}}",
+      "wrong": "This word does not match. Check word {{number}} again.",
+      "back": "Show the words again"
+    },
+    "show": "Show words"
+  },
+  "join": {
+    "title": "Open your archive",
+    "description": "This bucket already holds a Rckeep archive, made with recovery words of its own, which may not be your account's. Paste those 24 words to open it.",
+    "label": "Recovery words",
+    "placeholder": "word1 word2 word3 …",
+    "submit": "Open archive",
+    "invalid": "This is not a valid recovery text. It should be the 24 words, separated by spaces.",
+    "wrongWords": "The recovery words saved on this Mac do not open the archive in this bucket. Paste the archive's recovery words.",
+    "mismatch": "These words do not open this archive: it keeps the words it was made with. To use another bucket, log out and add an empty one.",
+    "former": "Open with the words this Mac had before",
+    "mismatchFormer": "The words this Mac had before do not open this archive either. Nothing was changed."
+  },
+  "library": {
+    "list": "Archives",
+    "empty": {
+      "title": "No archives",
+      "description": "Drag a file or folder here."
+    },
+    "unreachable": {
+      "title": "The storage cannot be reached",
+      "description": "Check your internet connection and the connection settings, then try again."
+    },
+    "failed": {
+      "title": "The archives could not be loaded",
+      "description": "Something went wrong while reading the list. Try again."
+    },
+    "delete": {
+      "title": "Delete “{{name}}”?",
+      "description": "It is removed from the storage on every Mac and cannot be brought back.",
+      "confirm": "Delete",
+      "working": "Deleting…",
+      "failed": "“{{name}}” could not be deleted."
+    },
+    "downloadFailed": "“{{name}}” could not be downloaded.",
+    "dismiss": "Dismiss",
+    "dropOverlay": "Drop to archive",
+    "columns": {
+      "name": "Name",
+      "size": "Size",
+      "uploaded": "Added",
+      "kind": "Kind"
+    },
+    "sortBy": "Sort by {{column}}"
+  },
+  "upload": {
+    "titleFile": "Upload a file",
+    "titleFolder": "Upload a folder",
+    "queue": "{{current}} of {{total}}",
+    "nameLabel": "Archive name",
+    "nameRule": "Use lowercase letters, digits and hyphens, with no spaces, capitals or accents. For example: proiecte-vechi-2019.",
+    "checking": "Checking the name…",
+    "exists": "An archive named “{{name}}” already exists. Choose another name, or replace it.",
+    "taken": "The name is taken by “{{name}}”: a name and its .zip count as one. Choose another one.",
+    "folder": {
+      "question": "How should this folder be archived?",
+      "zip": "As a zip",
+      "zipHint": "One file, stored as {{name}}.zip. It needs free space on this Mac while it is made.",
+      "asIs": "As it is",
+      "asIsHint": "Every file keeps its place. Best for very large folders.",
+      "noSpace": "There is not enough free space on this Mac to make a zip first. The folder can be uploaded as it is."
+    },
+    "submit": "Upload",
+    "replace": "Replace and upload",
+    "skip": "Skip",
+    "failed": "The upload could not be started."
+  },
+  "transfer": {
+    "label": "Transfers",
+    "step": {
+      "queued": "Waiting",
+      "zipping": "Making the zip",
+      "uploading": "Uploading",
+      "verifying": "Verifying",
+      "downloading": "Downloading",
+      "unpacking": "Unpacking",
+      "cancelled": "Cancelled",
+      "moving": "Renaming…",
+      "replacing": "Replacing…"
+    },
+    "done": {
+      "upload": "Uploaded and verified",
+      "download": "Downloaded",
+      "unzip": "Unpacked",
+      "rename": "Renamed",
+      "convert": "Converted and verified"
+    },
+    "failed": "Failed",
+    "failedWith": "Failed: {{error}}",
+    "timeLeft": "{{time}} left",
+    "cancel": "Cancel",
+    "unzip": {
+      "title": "Unpack “{{name}}”?",
+      "description": "This archive is a zip. Unpack it next to the downloaded file?",
+      "confirm": "Unpack",
+      "skip": "Not now",
+      "failed": "“{{name}}” could not be unpacked."
+    },
+    "progress": "{{done}} of {{total}}",
+    "clear": "Clear list",
+    "convertStep": {
+      "queued": "Waiting to convert",
+      "downloading": "Converting: downloading",
+      "zipping": "Converting: zipping",
+      "unpacking": "Converting: unpacking",
+      "uploading": "Converting: uploading",
+      "verifying": "Converting: verifying",
+      "moving": "Converting",
+      "cancelled": "Cancelled"
+    }
+  },
+  "browse": {
+    "loading": "Loading the contents…",
+    "empty": {
+      "title": "Empty folder",
+      "description": "There is nothing in this folder."
+    }
+  },
+  "preview": {
+    "loading": "Preparing {{name}}…",
+    "open": "Open with the default app",
+    "unsupported": "This file cannot be previewed in Rckeep.",
+    "tooLarge": "This file is too large to preview.",
+    "downloadArchive": "Download the whole archive",
+    "notFound": "This file could not be found.",
+    "failed": "The file could not be prepared for preview.",
+    "truncated": "Showing the first 1 MB."
+  },
+  "update": {
+    "to": "Update to {{version}}",
+    "downloading": "Downloading… {{percent}}%",
+    "installing": "Installing…",
+    "blockedStart": "An update is being installed; try again after Rckeep restarts.",
+    "working": "The update is being installed. Rckeep restarts by itself.",
+    "afterTransfers": "Available once the transfers finish",
+    "failed": "Update failed",
+    "unverified": "Update could not be verified",
+    "retry": "Try the update again",
+    "version": "Version {{version}}",
+    "check": "Check for updates",
+    "checking": "Checking…",
+    "upToDate": "You have the latest version.",
+    "unreachable": "Could not check for updates right now.",
+    "available": "Version {{version}} is available."
+  },
+  "kind": {
+    "folder": "Folder",
+    "zip": "ZIP archive",
+    "pdf": "PDF document",
+    "png": "PNG image",
+    "jpeg": "JPEG image",
+    "gif": "GIF image",
+    "webp": "WebP image",
+    "text": "Text",
+    "movie": "Movie",
+    "audio": "Audio",
+    "document": "Document",
+    "other": "{{extension}} file"
+  },
+  "date": {
+    "today": "Today at {{time}}",
+    "yesterday": "Yesterday at {{time}}",
+    "other": "{{date}} at {{time}}"
+  },
+  "search": {
+    "placeholder": "Search",
+    "clear": "Clear the search",
+    "noMatch": "No results for “{{query}}”",
+    "noMatchHint": "Check the spelling or try another name."
+  },
+  "status": {
+    "archives_one": "{{count}} archive, {{size}}",
+    "archives_other": "{{count}} archives, {{size}}",
+    "archivesFiltered_one": "{{shown}} of {{count}} archive",
+    "archivesFiltered_other": "{{shown}} of {{count}} archives",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items",
+    "itemsFiltered_one": "{{shown}} of {{count}} item",
+    "itemsFiltered_other": "{{shown}} of {{count}} items"
+  },
+  "menu": {
+    "rename": "Rename…",
+    "convertToFolder": "Convert to folder",
+    "convertToZip": "Convert to zip"
+  },
+  "rename": {
+    "taken": "This name already exists.",
+    "failed": "“{{name}}” could not be renamed.",
+    "existsNotice": "An archive named “{{name}}” already exists."
+  },
+  "convert": {
+    "titleFolder": "Convert “{{name}}” to a folder?",
+    "titleZip": "Convert “{{name}}” to a zip?",
+    "description": "It is downloaded to this Mac, converted, uploaded and verified. The old archive stays until the new one is verified. It needs about {{size}} of free space.",
+    "confirm": "Convert",
+    "noSpace": "There is not enough free space on this Mac.",
+    "exists": "An archive named “{{name}}” already exists.",
+    "failed": "The conversion could not be started."
+  },
+  "account": {
+    "email": "Email",
+    "sending": "Sending…",
+    "backToSignIn": "Back to Sign in",
+    "signIn": {
+      "title": "Sign in to Rckeep",
+      "description": "One email and password sets up all your Macs. Your archive stays encrypted: the account never sees what is in it.",
+      "submit": "Sign in",
+      "create": "Create account",
+      "forgot": "Forgot password?"
+    },
+    "create": {
+      "title": "Create your account",
+      "description": "Choose a password. A code is then sent to your email to show that it is yours.",
+      "submit": "Continue"
+    },
+    "recover": {
+      "title": "Forgot your password?",
+      "description": "Type your email and the account's 24 recovery words. A code is then sent to your email, and you choose a new password.",
+      "submit": "Continue",
+      "lostToggle": "I do not have the words",
+      "lost": "Without the password and the 24 recovery words the account cannot be opened, and the storages created in it cannot be opened either, except on a Mac that is still set up. A storage that has words of its own opens with those."
+    },
+    "signInAgain": {
+      "title": "Sign in again",
+      "description": "Your session ended. Sign in to keep this Mac in sync with your account."
+    },
+    "setPassword": {
+      "title": "Set a password",
+      "description": "Type the account's 24 recovery words. A code is then sent to your email, and you choose the password."
+    },
+    "password": {
+      "label": "Password",
+      "repeat": "Repeat password",
+      "show": "Show the password",
+      "hide": "Hide the password",
+      "floor": "Use at least 14 characters. A password that is short, or easy to guess from your name, your email or common words, is refused.",
+      "mismatch": "The two passwords are not the same.",
+      "generate": "Generate a passphrase",
+      "generated": "Your new passphrase. It is shown only now: save it in your password manager.",
+      "copy": "Copy the passphrase"
+    },
+    "code": {
+      "title": "Check your email",
+      "description": "We sent an eight-digit code to {{email}}.",
+      "descriptionRegister": "If sign-up is open for {{email}}, an eight-digit code is on its way.",
+      "server": "The mail names the server {{server}}. Do not type a code whose mail names another one.",
+      "label": "Code",
+      "checking": "Checking…",
+      "sending": "Sending…",
+      "resent": "Another code is on its way.",
+      "noMail": "No mail?",
+      "sendAgain": "Send again",
+      "sendAgainIn": "Send again in {{time}}",
+      "hasAccount": "An address that already has an account gets no mail here: go back and sign in instead.",
+      "storageKeepsWorking": "Your archive keeps working on this Mac in the meantime.",
+      "noResend": "A new code cannot be sent for this step. Go back and start over."
+    },
+    "words": {
+      "title": "Your account's recovery words",
+      "warning": "Without these 24 words nobody, you included, can reset a forgotten password or open the account. They are shown only here.",
+      "hint": "Write them on paper and save them in a password manager.",
+      "submit": "Create my account",
+      "label24": "The 24 recovery words",
+      "unknown": "Word {{number}} is not one of the recovery words. Check how it is spelled.",
+      "count": "{{typed}} of {{expected}} words typed. Type all {{expected}}."
+    },
+    "newPassword": {
+      "title": "Choose a new password",
+      "titleSet": "Set a password",
+      "description": "Your storages stay as they are. Your other Macs are asked to sign in again.",
+      "submit": "Set the new password",
+      "submitSet": "Set the password",
+      "googleDisconnected": "If Google was connected, it no longer signs in until you connect it again in Settings.",
+      "saving": "Saving…"
+    },
+    "google": {
+      "continue": "Continue with Google",
+      "waitingTitle": "Continue in your browser",
+      "waitingDescription": "Finish signing in with Google in the page that opened, then come back here.",
+      "waiting": "Waiting for the browser…",
+      "connect": "Connect Google",
+      "disconnect": "Disconnect Google",
+      "connectTitle": "Connect Google",
+      "connectDescription": "Give your password, then finish in the browser. That Google account will then be able to sign in to this account.",
+      "disconnectTitle": "Disconnect Google",
+      "disconnectDescription": "Give your password. Google will no longer sign in to this account.",
+      "errors": {
+        "wrong_credentials": "The password is wrong. Nothing changed."
+      }
+    },
+    "approval": {
+      "title": "Approve this Mac",
+      "description": "Google confirmed who you are. Now open Rckeep on a Mac where you are already signed in.",
+      "wordsLabel": "The six words to type on the other Mac",
+      "steps": "On that Mac a request for this one appears. Type these six words there. Nothing of your account reaches this Mac until you do.",
+      "timeLeft": "The request ends in {{time}}.",
+      "useWords": "Use the 24 words instead",
+      "backToSignIn": "Back to Sign in"
+    },
+    "useWords": {
+      "title": "Use the 24 words",
+      "description": "Type the account's 24 recovery words. This Mac then opens the account without a code or another Mac.",
+      "submit": "Open the account"
+    },
+    "approvalSheet": {
+      "title": "A new Mac wants to sign in",
+      "description": "A new Mac is asking to open your account.",
+      "name": "It calls itself “{{name}}”",
+      "nameHidden": "It gives no name that can be shown.",
+      "label": "The six words on the new Mac",
+      "placeholder": "word1 word2 word3 …",
+      "approve": "Approve",
+      "deny": "Deny",
+      "later": "Later",
+      "sent": "Sent. Waiting for the new Mac to confirm the words…",
+      "warning": "Type only words shown on a Mac in front of you, never words somebody sent you.",
+      "mismatch_one": "The words typed did not match the ones shown. One try left.",
+      "mismatch_other": "The words typed did not match the ones shown. {{count}} tries left.",
+      "endedTries": "This request ended after too many wrong tries.",
+      "approved": "Approved. The new Mac is opening your account.",
+      "gone": "This request is no longer waiting.",
+      "ended": "This request ended: it ran out of time, was denied, or had too many wrong words.",
+      "answered": "This request was answered. Waiting for the new Mac to confirm it…",
+      "notYou": "If it was not you, use Log out other Macs in Settings.",
+      "taken": "The new Mac was let in.",
+      "unconfirmed": "It could not be confirmed that it arrived. This window shows what the service says. You can press Approve or Deny again.",
+      "unread": "This request is no longer waiting. What became of it could not be read yet."
+    },
+    "settings": {
+      "signedIn": "Signed in",
+      "signedInTo": "Signed in to {{server}}",
+      "password": "Password",
+      "noPassword": "No password yet: this account opens with Google.",
+      "change": "Change password",
+      "set": "Set a password",
+      "google": "Google",
+      "googleConnected": "Connected",
+      "googleNot": "Not connected",
+      "googleNeedsPassword": "Set a password first",
+      "googleDone": "Google is connected.",
+      "googleGone": "Google is disconnected.",
+      "others": "Other Macs",
+      "othersDescription": "Ends the session of every other Mac.",
+      "othersButton": "Log out other Macs",
+      "othersDone": "Every other Mac was logged out. If a Mac was stolen it still knows the keys and words it had: make a new S3 key and a new account.",
+      "passwordChanged": "Password changed. Your other Macs are asked to sign in again.",
+      "sessionEndedTitle": "Session ended",
+      "sessionEnded": "Your session ended elsewhere. Your archive works from this Mac's copy until you sign in again.",
+      "signInAgain": "Sign in again",
+      "offline": "The account service cannot be reached. Your archive keeps working; changes to the account's storage wait for it.",
+      "checkAgain": "Check again",
+      "googleConnectedNoPassword": "Connected. Set a password first to disconnect it.",
+      "signInFirst": "Sign in again first"
+    },
+    "logOut": {
+      "button": "Log out",
+      "title": "Log out of the account?",
+      "description": "This Mac forgets the account, its session and its storages. Nothing changes in your buckets or on your other Macs.",
+      "offline": "The account service cannot be reached, so the session cannot be ended now.",
+      "confirm": "Log out",
+      "busy": "Finish the running transfers first, then you can log out.",
+      "notEnded": "Logged out on this Mac, but the service could not be told. The session ends only with Log out other Macs or a password change.",
+      "checking": "Checking…"
+    },
+    "others": {
+      "title": "Log out other Macs?",
+      "description": "Every other Mac is asked to sign in again. A Mac in someone else's hands still knows the keys and words it had: if one was stolen, also make a new S3 key and a new account.",
+      "confirm": "Log out"
+    },
+    "changePassword": {
+      "title": "Change password",
+      "description": "Your other Macs are asked to sign in again; this one stays signed in.",
+      "current": "Current password",
+      "new": "New password",
+      "repeat": "Repeat new password",
+      "googleDisconnected": "Google will be disconnected: connect it again in Settings afterwards.",
+      "submit": "Change password",
+      "errors": {
+        "wrong_credentials": "The current password is wrong. Nothing changed.",
+        "unreachable": "The account service cannot be reached. The password was not changed.",
+        "no_answer": "The change was sent but no answer came back, so it could not be confirmed. Sign in with the new password."
+      }
+    },
+    "storage": {
+      "errors": {
+        "unreachable": "A storage cannot be added without the account service, and it cannot be reached now. Nothing was changed."
+      }
+    },
+    "former": {
+      "errors": {
+        "unreachable": "This needs the account service, and it cannot be reached now. Nothing was opened."
+      }
+    },
+    "notices": {
+      "dismiss": "Dismiss",
+      "saveAgain": "Save this Mac's copy again",
+      "old_data": "The account service returned older data than this Mac has. This Mac keeps its newer copy.",
+      "conflicting_data": "The account service returned different content for a version this Mac already has. This Mac keeps its own copy.",
+      "missing": "The account no longer lists this storage. This Mac keeps using it.",
+      "unreadable": "An item of the account could not be read on this Mac. Nothing was changed."
+    },
+    "server": {
+      "toggle": "Own server",
+      "address": "Server address",
+      "placeholder": "https://keep.example.com",
+      "use": "Use this server",
+      "useHosted": "Use the Rckeep server",
+      "checking": "Checking the server…",
+      "hosted": "Using the Rckeep server: {{server}}",
+      "using": "Using your own server: {{server}}"
+    },
+    "errors": {
+      "wrong_credentials": "The email or the password is wrong.",
+      "invalid_code": "This code does not work: it may be wrong, too old or already used. Send another.",
+      "code_expired": "This step is over. Start again.",
+      "wrong_words": "These are not this account's recovery words. The words of a storage do not open the account.",
+      "invalid_words": "This is not a set of recovery words. Check the words and how they are spelled.",
+      "words_mismatch": "The words typed did not match the ones shown. They can be typed again.",
+      "password_too_short": "Too short: use at least 14 characters.",
+      "password_too_guessable": "Too easy to guess: avoid your name, your email and common words. A generated passphrase is the safest.",
+      "registration_closed": "Sign-up is not open for this address.",
+      "address_has_account": "This address already has an account that is not connected to Google. Sign in with the password, then connect Google in Settings.",
+      "google_not_configured": "Google sign-in is not set up on this server.",
+      "google_cancelled": "Google sign-in was cancelled. Nothing changed.",
+      "google_failed": "Google sign-in did not work. Try again.",
+      "google_in_use": "This Google account is already connected to another account. Nothing changed.",
+      "approval_ended": "This request ended: it was denied, it ran out of time or too many wrong words were typed. Start again or use the 24 words.",
+      "already_answered": "Another of your Macs already answered this request. Nothing changed.",
+      "session_ended": "Your session ended. Sign in again.",
+      "upgrade_required": "This version of Rckeep is too old for the account service. Update Rckeep, then try again.",
+      "too_many_attempts": "Too many attempts. Wait a little and try again.",
+      "too_many_attempts_wait_one": "Too many attempts. Try again in {{count}} minute.",
+      "too_many_attempts_wait_other": "Too many attempts. Try again in {{count}} minutes.",
+      "incompatible_server": "This address is not an account service that this version of Rckeep understands.",
+      "other_address": "This server is set up for another address. Use that one, or correct the address it is set up for.",
+      "invalid_address": "This is not a valid server address.",
+      "not_https": "The server must use a secure address that starts with https.",
+      "invalid_certificate": "The server's certificate is not valid.",
+      "redirect_refused": "The server sends you to another address, which Rckeep does not follow.",
+      "unreachable": "The account service cannot be reached. Nothing was changed.",
+      "no_answer": "The request was sent but no answer came back, so it is not known whether it worked. Check, then try again.",
+      "server_error": "The account service had a problem. Try again later.",
+      "conflict": "Another Mac changed this first. The current values are shown.",
+      "busy": "Finish the running transfers first, then try again.",
+      "updating": "An update is being installed. Try again once it is done.",
+      "password_needed": "This account has no password yet. Set one first.",
+      "keychain": "The Keychain would not give or keep what Rckeep needs. Allow access and try again.",
+      "other": "Something went wrong. Try again."
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+    "endpoint": "POST /v1/auth/login",
+    "examples": [
+        {
+            "name": "invalid_credentials",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "mac@example.test",
+                    "auth_key": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "invalid_credentials"
+                }
+            }
+        },
+        {
+            "name": "validation_failed",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "mac@example.test",
+                    "auth_key": "short"
+                }
+            },
+            "response": {
+                "status": 422,
+                "body": {
+                    "error": "validation_failed"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "mac@example.test",
+                    "auth_key": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "challenge": "<b64u:32>"
+                }
+            }
+        },
+        {
+            "name": "too_many_attempts",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "spray@example.test",
+                    "auth_key": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 429,
+                "headers": {
+                    "Retry-After": "<int>"
+                },
+                "body": {
+                    "error": "too_many_attempts"
+                }
+            }
+        }
+    ]
+}

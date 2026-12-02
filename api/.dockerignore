@@ -1,0 +1,18 @@
+# Only what the image runs is sent to the build: no environment file, no tests, no development tooling, no history.
+*
+!app
+!bootstrap
+!config
+!database
+!docker
+!lang
+!public
+!resources
+!routes
+!artisan
+!composer.json
+!composer.lock
+
+# Caches written by a local run would name development-only providers.
+bootstrap/cache/*
+!bootstrap/cache/.gitignore

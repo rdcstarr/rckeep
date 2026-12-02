@@ -1,0 +1,54 @@
+---
+import { t } from '@/i18n/index';
+
+/** The button that switches between the light and the dark theme, shown only when a script can work it. */
+---
+
+<button
+    class="theme-toggle"
+    type="button"
+    data-theme-toggle
+    aria-label={t('nav.theme')}
+    title={t('nav.theme')}
+>
+    <svg class="theme-toggle__sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.25"></circle>
+        <path
+            d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"
+        ></path>
+    </svg>
+    <svg class="theme-toggle__moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20.4 15.35A8.5 8.5 0 0 1 8.65 3.6a8.5 8.5 0 1 0 11.75 11.75Z"
+        ></path>
+    </svg>
+</button>
+
+<script>
+    const themeButton = document.querySelector<HTMLButtonElement>(
+        '[data-theme-toggle]',
+    );
+
+    /** Applies the selected theme to the document and keeps it in browser storage. */
+    function setTheme(theme: 'light' | 'dark'): void {
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+        document.documentElement.classList.toggle('light', theme === 'light');
+        document.documentElement.dataset.chosen = theme;
+
+        try {
+            localStorage.setItem('theme', theme);
+        } catch {
+            // Storage can be blocked: the choice then lasts for this page only.
+        }
+    }
+
+    /** Switches between the two supported color themes. */
+    function toggleTheme(): void {
+        setTheme(
+            document.documentElement.classList.contains('dark')
+                ? 'light'
+                : 'dark',
+        );
+    }
+
+    themeButton?.addEventListener('click', toggleTheme);
+</script>

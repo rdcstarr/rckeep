@@ -1,0 +1,32 @@
+{
+	# Nothing here needs the admin API, and TLS is the self-hoster's proxy.
+	admin off
+	auto_https off
+	frankenphp
+
+	log {
+		level WARN
+	}
+
+	servers {
+		protocols h1
+
+		# A body that does not arrive would hold a PHP thread for as long as its client likes.
+		timeouts {
+			read_header 10s
+			read_body 10s
+		}
+	}
+}
+
+:8080 {
+	root * /app/public
+
+	# The largest legitimate body is a vault item of 64 KiB of ciphertext, sent as base64url inside JSON.
+	request_body {
+		max_size 256KB
+	}
+
+	header -Server
+	php_server
+}

@@ -1,0 +1,53 @@
+{
+    "endpoint": "GET /v1/health",
+    "examples": [
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "protocol": 2,
+                    "server": "<server>",
+                    "commit": null
+                }
+            }
+        },
+        {
+            "name": "success_with_commit",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "protocol": 2,
+                    "server": "<server>",
+                    "commit": "<b64u:30>"
+                }
+            }
+        },
+        {
+            "name": "success_for_an_old_client",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.0.1"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "protocol": 2,
+                    "server": "<server>",
+                    "commit": null
+                }
+            }
+        }
+    ]
+}

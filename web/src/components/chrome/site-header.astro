@@ -1,0 +1,86 @@
+---
+import Wordmark from '@/components/brand/wordmark.astro';
+import ThemeToggle from '@/components/chrome/theme-toggle.astro';
+import { t } from '@/i18n/index';
+
+/** The top of every page: the name, the sections of the landing page, the theme switch and the way to install. */
+---
+
+<header class="site-header">
+    <div class="shell site-header__inner">
+        <a class="site-header__brand" href="/" aria-label={t('nav.home')}>
+            <Wordmark />
+        </a>
+
+        <nav class="site-header__nav" aria-label={t('nav.primary')}>
+            <a href="/#how-it-works">{t('nav.how')}</a>
+            <a href="/#who-can-read">{t('nav.readers')}</a>
+            <a href="/#open-source">{t('nav.open')}</a>
+        </nav>
+
+        <div class="site-header__actions">
+            <ThemeToggle />
+            <a class="button button--primary site-header__cta" href="/#install">
+                {t('nav.install')}
+            </a>
+            <button
+                class="site-header__menu"
+                type="button"
+                data-menu-toggle
+                aria-label={t('nav.menu')}
+                title={t('nav.menu')}
+                aria-controls="mobile-navigation"
+                aria-expanded="false"
+            >
+                <span></span><span></span>
+            </button>
+        </div>
+    </div>
+
+    <nav
+        id="mobile-navigation"
+        class="mobile-navigation"
+        aria-label={t('nav.primary')}
+        data-mobile-navigation
+        hidden
+    >
+        <a href="/#how-it-works">{t('nav.how')}</a>
+        <a href="/#who-can-read">{t('nav.readers')}</a>
+        <a href="/#open-source">{t('nav.open')}</a>
+        <a href="/#install">{t('nav.install')}</a>
+    </nav>
+</header>
+
+<script>
+    const menuButton = document.querySelector<HTMLButtonElement>(
+        '[data-menu-toggle]',
+    );
+    const mobileNavigation = document.querySelector<HTMLElement>(
+        '[data-mobile-navigation]',
+    );
+
+    /** Opens or closes the compact navigation. */
+    function setNavigation(open: boolean): void {
+        if (!menuButton || !mobileNavigation) {
+            return;
+        }
+
+        menuButton.setAttribute('aria-expanded', String(open));
+        mobileNavigation.hidden = !open;
+    }
+
+    menuButton?.addEventListener('click', () =>
+        setNavigation(menuButton.getAttribute('aria-expanded') !== 'true'),
+    );
+    mobileNavigation?.addEventListener('click', (event) => {
+        if (event.target instanceof HTMLAnchorElement) {
+            setNavigation(false);
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !mobileNavigation?.hidden) {
+            setNavigation(false);
+            menuButton?.focus();
+        }
+    });
+</script>

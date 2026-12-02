@@ -1,0 +1,44 @@
+{
+    "endpoint": "POST /v1/auth/recover/verify",
+    "examples": [
+        {
+            "name": "invalid_code",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "challenge": "<b64u:32>",
+                    "code": "<code:8 digits>"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "invalid_code"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "challenge": "<b64u:32>",
+                    "code": "<code:8 digits>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "account_id": "<uuid>",
+                    "recovery_slot": "<b64u:73>",
+                    "grant": "<b64u:32>",
+                    "expires_in": 600
+                }
+            }
+        }
+    ]
+}

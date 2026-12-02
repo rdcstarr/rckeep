@@ -1,0 +1,12 @@
+[
+    {
+        "server": "https://keep.example.test:8443",
+        "seed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "nonce": "_gffWkyp676RteQdGMkfOj1-xLj1Z2nSYU_p0-tKBLw"
+    },
+    {
+        "server": "https://api.rckeep.com",
+        "seed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "nonce": "MyYLvCqqwcm6CIguE_U2necVSkf2zL3glNHJjdpkky8"
+    }
+]

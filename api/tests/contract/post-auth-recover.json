@@ -1,0 +1,41 @@
+{
+    "endpoint": "POST /v1/auth/recover",
+    "examples": [
+        {
+            "name": "invalid_credentials",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "lost@example.test",
+                    "rec_auth": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "invalid_credentials"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "lost@example.test",
+                    "rec_auth": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "challenge": "<b64u:32>"
+                }
+            }
+        }
+    ]
+}

@@ -1,0 +1,489 @@
+{
+    "meta": {
+        "title": "Rckeep: a cold archive only you can read",
+        "description": "Rckeep is a personal cold archive for Mac. Folders and files are encrypted on your Mac before they go to your own S3 storage, and nobody else can read them."
+    },
+    "nav": {
+        "skip": "Skip to content",
+        "home": "Rckeep home",
+        "primary": "Primary navigation",
+        "how": "How it works",
+        "readers": "Who can read it",
+        "open": "Open source",
+        "install": "Install",
+        "theme": "Switch color theme",
+        "menu": "Navigation"
+    },
+    "hero": {
+        "lineOne": "A cold archive",
+        "lineTwo": "only you can read.",
+        "body": "Rckeep keeps whole folders or single files for years on your own S3 storage. Everything is encrypted on your Mac before it leaves, and the archive opens with plain rclone and your recovery words."
+    },
+    "install": {
+        "label": "Install from Terminal",
+        "copy": "Copy",
+        "copied": "Copied",
+        "failed": "Press ⌘C",
+        "copiedStatus": "The install command was copied to the clipboard.",
+        "failedStatus": "The browser did not allow copying. The command is selected: copy it with the keyboard.",
+        "alternative": "Prefer a disk image?",
+        "dmg": "Download the .dmg of the latest release",
+        "dmgNote": "macOS will ask you to allow the app once."
+    },
+    "how": {
+        "title": "From Finder to your storage in three steps",
+        "stepsLabel": "The three steps",
+        "drop": {
+            "title": "Drop it in",
+            "body": "Drag a folder or a file from Finder into the window. A folder can be archived as a zip or uploaded as it is."
+        },
+        "encrypt": {
+            "title": "It is encrypted here",
+            "body": "Every file and every file name is encrypted on your Mac, then sent to your own S3 storage."
+        },
+        "verify": {
+            "title": "It is checked, then kept",
+            "body": "An archive shows as uploaded only after the stored copy has been checked against the original. Your originals are never deleted."
+        }
+    },
+    "readers": {
+        "title": "Who can read your data",
+        "body": "You can, with your recovery words. Everything is encrypted on your Mac before it is sent, so nobody who only holds the storage or the account server can read it.",
+        "you": {
+            "who": "You",
+            "answer": "Everything.",
+            "detail": "On any Mac that has the recovery words, and with plain rclone even if Rckeep is gone."
+        },
+        "storage": {
+            "who": "Your storage provider",
+            "answer": "Nothing readable.",
+            "detail": "It holds encrypted files with encrypted names."
+        },
+        "server": {
+            "who": "Rckeep's account server",
+            "answer": "No files, no storage keys, no recovery words.",
+            "detail": "They reach it only encrypted on your Mac, and your files never pass through it. It does see your email address and the sizes, times and number of the encrypted items it holds."
+        },
+        "others": {
+            "who": "Anyone without the words",
+            "answer": "Nothing.",
+            "detail": "Without the recovery words nobody, you included, can open the archive again."
+        }
+    },
+    "open": {
+        "title": "Open source, and open without us",
+        "licence": "Rckeep and its account server are open source under the AGPL-3.0 licence. Anyone can read the code, and anyone can run their own account server and sign in to it from the app.",
+        "rclone": "Your archive is encrypted in rclone's public crypt format. With plain rclone, your S3 connection and the recovery words, it opens without Rckeep.",
+        "source": "Read the source on GitHub",
+        "requirements": "Requirements",
+        "requirementsList": [
+            "macOS 13 or later",
+            "An S3-compatible storage: an address, a bucket and a key pair"
+        ]
+    },
+    "footer": {
+        "description": "A personal cold archive for Mac, encrypted before it leaves your Mac.",
+        "product": "Product",
+        "how": "How it works",
+        "readers": "Who can read it",
+        "open": "Open source",
+        "install": "Install",
+        "legal": "Legal",
+        "privacy": "Privacy Policy",
+        "terms": "Terms of Use",
+        "contact": "Contact",
+        "source": "Source on GitHub",
+        "company": "The company behind Rckeep",
+        "registration": "Registration number",
+        "taxId": "Tax ID",
+        "rights": "All rights reserved."
+    },
+    "privacy": {
+        "title": "Rckeep: Privacy Policy",
+        "description": "What Rckeep collects, why, who sees it and how long it is kept, including the data received through Google sign-in.",
+        "heading": "Privacy Policy",
+        "updated": "Last updated November 29, 2026",
+        "intro": "This Privacy Policy explains what {{name}} (\"we\", \"us\") collects when you visit https://rckeep.com or use the Rckeep app and its account service, why, and what happens to it. In short: the website asks nothing of you, and your files never reach us.",
+        "sections": [
+            {
+                "title": "1. Who is responsible for your data",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "The data controller is:"
+                    },
+                    {
+                        "type": "address",
+                        "lines": [
+                            "{{name}}",
+                            "Registration number {{registration}}",
+                            "Tax ID {{taxId}}",
+                            "{{address}}"
+                        ]
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "For any question about this policy or about your personal data, write to {{contactEmail}}. We answer requests within one month."
+                    }
+                ]
+            },
+            {
+                "title": "2. What Rckeep is",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "Rckeep is a macOS app that keeps folders and files in a cold archive on an S3-compatible storage that you choose and own. Files and file names are encrypted on your Mac before they are uploaded. The app works with an account, which brings your storage settings to every Mac you sign in on."
+                    }
+                ]
+            },
+            {
+                "title": "3. Your files",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "Your files go from your Mac to your own storage. They never pass through our servers, and we cannot read them: the key that opens them comes from your recovery words, and where those are kept in your account they are encrypted on your Mac first."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "Whoever runs your storage, for example the provider you chose, handles those encrypted files under its own terms and privacy policy."
+                    }
+                ]
+            },
+            {
+                "title": "4. The public website",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "The website at https://rckeep.com sets no cookie, runs no analytics, shows no advertising and loads nothing from another host: every page, font and image comes from rckeep.com."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "It remembers your light or dark theme choice in your browser's local storage. That choice stays on your device and is never sent to us."
+                    }
+                ]
+            },
+            {
+                "title": "5. Account data",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "When you create an account we store:"
+                    },
+                    {
+                        "type": "list",
+                        "items": [
+                            "your email address",
+                            "keyed hashes of values derived from your password and your recovery words, which let the service check that you know them without being able to learn them",
+                            "your account keys, wrapped (encrypted) so that only your password or your recovery words can open them",
+                            "your storage connections, encrypted on your Mac before they reach us, with their version numbers, sizes and times",
+                            "a session token for each Mac you are signed in on, stored only as a hash",
+                            "the Google account identifier, if you connect Google (see section 6)",
+                            "the name of a Mac that asks to sign in, while that request waits for approval"
+                        ]
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "We cannot read your storage connections, your account keys or your recovery words. We can see your email address and the sizes, times and number of the encrypted items we hold. We use this data to let you sign in, to keep your account secure, to limit abuse, and to contact you about the service when it matters."
+                    }
+                ]
+            },
+            {
+                "title": "6. Signing in with Google",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "Rckeep offers sign-in with a Google Account. It requests two standard OAuth scopes and nothing else:"
+                    },
+                    {
+                        "type": "table",
+                        "head": ["Scope", "What it gives us"],
+                        "rows": [
+                            [
+                                "openid",
+                                "A stable identifier for your Google Account"
+                            ],
+                            ["email", "Your Google Account email address"]
+                        ]
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "We do not request, and cannot access, your name, your picture, your contacts, your files or any other Google service."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "The identifier is stored to recognise your account when you sign in with Google. The address is used to create your account when you register with Google. We keep no Google access token, we never receive your Google password, and an account is never matched to a Google Account by its email address."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "Google user data is used only to create your account, to sign you in and, since the address becomes your account's address, for the uses of an address described in sections 5 and 7. The address is passed to our mail provider only to deliver those messages. Google user data is never sold and never used for advertising."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "Rckeep's use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy (https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "You can disconnect Google from your account in the app's settings, and revoke Rckeep's access at https://myaccount.google.com/permissions."
+                    }
+                ]
+            },
+            {
+                "title": "7. Email we send",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "Codes that prove an email address, when you register, sign in on another Mac or reset a password, are sent from noreply@rckeep.com through Resend, an email delivery service that handles your address and the message only to deliver it. Replies go to {{contactEmail}}."
+                    }
+                ]
+            },
+            {
+                "title": "8. Server logs",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "Our web servers keep ordinary logs: the IP address, the time, the address requested, the response code and the browser's name. The account service does not log request bodies or query strings. We use logs to keep the service secure and working, and to slow down repeated guessing of passwords, and for nothing else."
+                    }
+                ]
+            },
+            {
+                "title": "9. How data is shared",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "We share personal data only in these situations:"
+                    },
+                    {
+                        "type": "list",
+                        "items": [
+                            "Service providers. Our servers and the delivery of email are provided by third parties that act as processors on our instructions and are bound by confidentiality.",
+                            "Legal obligations. We disclose data where the law, a valid court order or a competent authority requires it, and only to that extent.",
+                            "Business transfer. If the company is acquired or merged, personal data may pass to the new owner, and we will tell you before it is subject to a different policy."
+                        ]
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "We do not sell personal data and we do not share it with advertising networks."
+                    }
+                ]
+            },
+            {
+                "title": "10. Where data is stored and how it is protected",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "Our servers are in the European Union. Where a processor operates outside the EU or the European Economic Area, the transfer is covered by an adequacy decision of the European Commission or by Standard Contractual Clauses."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "Every connection uses HTTPS. The account service cannot read your storage connections, your account keys or your recovery words, and a copy of its database alone gives nothing to guess your password against. Daily encrypted backups exist."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "No system is perfectly secure. If a personal data breach is likely to put your rights and freedoms at risk, we notify the supervisory authority within 72 hours and the people concerned without undue delay."
+                    }
+                ]
+            },
+            {
+                "title": "11. Retention and deletion",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "We keep your account data for as long as your account exists. To delete your account, write to {{contactEmail}} from the account's email address. When it is deleted:"
+                    },
+                    {
+                        "type": "list",
+                        "items": [
+                            "your account, with every encrypted item and session, is deleted from the live database",
+                            "the data leaves our encrypted backups as newer backups replace them",
+                            "we keep only what the law requires us to keep, for the period it prescribes"
+                        ]
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "Deleting an account does not touch your storage or the archives in it. They stay yours, and they open with plain rclone and your recovery words."
+                    }
+                ]
+            },
+            {
+                "title": "12. Your rights",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "If you are in the European Economic Area, the GDPR gives you the right to:"
+                    },
+                    {
+                        "type": "list",
+                        "items": [
+                            "access the personal data we hold about you",
+                            "rectify data that is inaccurate or incomplete",
+                            "erase your data",
+                            "restrict processing in certain circumstances",
+                            "object to processing based on legitimate interest",
+                            "receive your data in a structured, machine-readable format and have it transmitted to another controller",
+                            "withdraw consent at any time, where processing is based on consent"
+                        ]
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "To exercise any of these, write to {{contactEmail}}. You also have the right to lodge a complaint with the supervisory authority of your country or of the country where the company named in section 1 is established."
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Legal basis for processing"
+                    },
+                    {
+                        "type": "table",
+                        "head": ["Purpose", "Legal basis"],
+                        "rows": [
+                            [
+                                "Providing the service you signed up for",
+                                "Performance of a contract (Art. 6(1)(b) GDPR)"
+                            ],
+                            [
+                                "Authentication and account security",
+                                "Performance of a contract and legitimate interest (Art. 6(1)(b) and (f))"
+                            ],
+                            [
+                                "Server logs and preventing abuse",
+                                "Legitimate interest (Art. 6(1)(f))"
+                            ],
+                            [
+                                "Complying with accounting and tax law",
+                                "Legal obligation (Art. 6(1)(c))"
+                            ]
+                        ]
+                    }
+                ]
+            },
+            {
+                "title": "13. Children",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "Rckeep is not directed at children under 16 and we do not knowingly collect their personal data. If you believe a child has created an account, write to {{contactEmail}} and we will delete it."
+                    }
+                ]
+            },
+            {
+                "title": "14. Changes to this policy",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "We may update this policy as the service changes or as the law requires. The date at the top is that of the current version. For a change that materially affects how we handle your personal data, we tell registered users by email before it takes effect."
+                    }
+                ]
+            },
+            {
+                "title": "15. Contact",
+                "blocks": [
+                    {
+                        "type": "address",
+                        "lines": ["{{name}}", "{{address}}", "{{contactEmail}}"]
+                    }
+                ]
+            }
+        ]
+    },
+    "terms": {
+        "title": "Rckeep: Terms of Use",
+        "description": "The terms that govern the use of the Rckeep website, app and account service.",
+        "heading": "Terms of Use",
+        "updated": "Last updated November 29, 2026",
+        "intro": "These terms govern your use of the Rckeep website, the Rckeep app and its account service. By creating an account or using them, you agree to these terms.",
+        "sections": [
+            {
+                "title": "The service",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "Rckeep is a macOS app for keeping folders and files in a cold archive on an S3-compatible storage of your own, and an account service that brings your storage settings to each of your Macs. The app and the account service are open source under the AGPL-3.0 licence, and that licence, not these terms, governs the use of their code. Features may change as the service improves."
+                    }
+                ]
+            },
+            {
+                "title": "Your storage and your archive",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "The storage is yours, chosen and paid for by you under your provider's terms. Your files go there directly from your Mac and never pass through our servers."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "The archive is encrypted with a key that comes from your recovery words. We cannot recover them. Without them nobody, you included, can open the archive again, so keep them safe. Keep another copy of anything you cannot afford to lose."
+                    }
+                ]
+            },
+            {
+                "title": "Your account",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "You must give accurate information, keep your password and recovery words secure, and tell us promptly if you believe your account has been compromised. You are responsible for activity on your account."
+                    }
+                ]
+            },
+            {
+                "title": "Acceptable use",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "You may not use the service unlawfully, interfere with it, attempt unauthorized access, or use it to violate another person's rights."
+                    }
+                ]
+            },
+            {
+                "title": "Availability and updates",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "We aim to keep the account service reliable, but it is provided as available and without a guarantee of uninterrupted operation. Your archive does not depend on it to be read. The app checks for signed updates, and an old version of the app may be asked to update before it can use the account service."
+                    }
+                ]
+            },
+            {
+                "title": "Suspension and termination",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "You may stop using Rckeep at any time. We may suspend or close an account that breaks these terms, creates risk for other users or the service, or must be restricted to comply with the law."
+                    }
+                ]
+            },
+            {
+                "title": "Liability",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "To the fullest extent allowed by law, Rckeep is provided without implied warranties, and {{name}} is not liable for indirect, incidental or consequential loss, including the loss of files or of access to an archive. Nothing in these terms limits a right or a liability that cannot legally be limited."
+                    }
+                ]
+            },
+            {
+                "title": "Governing law and contact",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "text": "These terms are governed by the law of the country where the company named below is established. Rckeep is provided by:"
+                    },
+                    {
+                        "type": "address",
+                        "lines": [
+                            "{{name}}",
+                            "Registration number {{registration}}",
+                            "Tax ID {{taxId}}",
+                            "{{address}}",
+                            "{{contactEmail}}"
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "notFound": {
+        "title": "Rckeep: page not found",
+        "description": "There is nothing at this address.",
+        "heading": "Page not found",
+        "text": "There is nothing at this address.",
+        "home": "Back to the home page"
+    }
+}

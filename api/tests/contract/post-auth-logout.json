@@ -1,0 +1,35 @@
+{
+    "endpoint": "POST /v1/auth/logout",
+    "examples": [
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "status": "ended"
+                }
+            }
+        },
+        {
+            "name": "unauthenticated",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": "unauthenticated"
+                }
+            }
+        }
+    ]
+}

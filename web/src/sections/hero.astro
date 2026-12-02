@@ -1,0 +1,17 @@
+---
+import InstallCommand from '@/components/chrome/install-command.astro';
+import { t } from '@/i18n/index';
+
+/** What Rckeep is, and the install command that starts it. */
+---
+
+<section id="install" class="hero" data-motion-group="lift">
+    <div class="shell hero__content">
+        <h1>
+            <span data-enter="lift">{t('hero.lineOne')}</span>
+            <span class="text-accent" data-enter="lift">{t('hero.lineTwo')}</span>
+        </h1>
+        <p class="hero__body" data-enter="lift">{t('hero.body')}</p>
+        <InstallCommand />
+    </div>
+</section>

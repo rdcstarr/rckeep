@@ -1,0 +1,50 @@
+---
+import { getCompany, type Company } from '@/company';
+
+/** A run of policy text whose company tokens print the company's details and whose web and email addresses become links. */
+interface Props {
+    text: string;
+}
+
+const { text } = Astro.props;
+const company = getCompany();
+
+// Splits into literal text at even indexes and the name of a `{{token}}` at odd ones. A token
+// prints its value as plain text, so a detail can never be taken for a link or for markup.
+const pieces = text.split(/\{\{(\w+)\}\}/);
+
+// Splits literal text into plain text at even indexes and addresses at odd ones: an http(s) URL
+// that does not end in sentence punctuation, or an email address.
+const addressPattern = /(https?:\/\/\S*[^\s.,;:)]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/;
+
+/** Returns the value of a company token and fails the build for one that does not exist. */
+function detail(token: string): string {
+    if (!(token in company)) {
+        throw new Error(`Unknown company token in policy text: {{${token}}}`);
+    }
+
+    return company[token as keyof Company];
+}
+---
+
+{
+    pieces.map((piece, index) => {
+        if (index % 2 === 1) {
+            return piece === 'contactEmail' ? (
+                <a href={`mailto:${detail(piece)}`}>{detail(piece)}</a>
+            ) : (
+                detail(piece)
+            );
+        }
+
+        return piece.split(addressPattern).map((part, position) =>
+            position % 2 === 0 ? (
+                part
+            ) : (
+                <a href={part.startsWith('http') ? part : `mailto:${part}`}>
+                    {part}
+                </a>
+            ),
+        );
+    })
+}

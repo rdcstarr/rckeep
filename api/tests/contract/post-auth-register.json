@@ -1,0 +1,199 @@
+{
+    "endpoint": "POST /v1/auth/register",
+    "examples": [
+        {
+            "name": "validation_failed",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "kdf": {
+                        "m": 1,
+                        "t": 3,
+                        "p": 4
+                    },
+                    "grant": "<b64u:32>",
+                    "name": "First Mac",
+                    "account_id": "<uuid>",
+                    "auth_key": "<b64u:32>",
+                    "password_slot": "<b64u:73>",
+                    "rec_auth": "<b64u:32>",
+                    "recovery_slot": "<b64u:73>",
+                    "phrase_item": {
+                        "id": "<uuid>",
+                        "revision": 1,
+                        "ciphertext": "<b64u:553>"
+                    }
+                }
+            },
+            "response": {
+                "status": 422,
+                "body": {
+                    "error": "validation_failed"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "grant": "<b64u:32>",
+                    "name": "First Mac",
+                    "account_id": "<uuid>",
+                    "kdf": {
+                        "m": 262144,
+                        "t": 3,
+                        "p": 4
+                    },
+                    "auth_key": "<b64u:32>",
+                    "password_slot": "<b64u:73>",
+                    "rec_auth": "<b64u:32>",
+                    "recovery_slot": "<b64u:73>",
+                    "phrase_item": {
+                        "id": "<uuid>",
+                        "revision": 1,
+                        "ciphertext": "<b64u:553>"
+                    }
+                }
+            },
+            "response": {
+                "status": 201,
+                "body": {
+                    "account_id": "<uuid>",
+                    "token": "<token>"
+                }
+            }
+        },
+        {
+            "name": "success_when_repeated_after_a_lost_answer",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "grant": "<b64u:32>",
+                    "name": "First Mac",
+                    "account_id": "<uuid>",
+                    "kdf": {
+                        "m": 262144,
+                        "t": 3,
+                        "p": 4
+                    },
+                    "auth_key": "<b64u:32>",
+                    "password_slot": "<b64u:73>",
+                    "rec_auth": "<b64u:32>",
+                    "recovery_slot": "<b64u:73>",
+                    "phrase_item": {
+                        "id": "<uuid>",
+                        "revision": 1,
+                        "ciphertext": "<b64u:553>"
+                    }
+                }
+            },
+            "response": {
+                "status": 201,
+                "body": {
+                    "account_id": "<uuid>",
+                    "token": "<token>"
+                }
+            }
+        },
+        {
+            "name": "invalid_grant",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "auth_key": "<b64u:32>",
+                    "grant": "<b64u:32>",
+                    "name": "First Mac",
+                    "account_id": "<uuid>",
+                    "kdf": {
+                        "m": 262144,
+                        "t": 3,
+                        "p": 4
+                    },
+                    "password_slot": "<b64u:73>",
+                    "rec_auth": "<b64u:32>",
+                    "recovery_slot": "<b64u:73>",
+                    "phrase_item": {
+                        "id": "<uuid>",
+                        "revision": 1,
+                        "ciphertext": "<b64u:553>"
+                    }
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "invalid_grant"
+                }
+            }
+        },
+        {
+            "name": "account_exists",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "grant": "<b64u:32>",
+                    "name": "First Mac",
+                    "account_id": "<uuid>",
+                    "kdf": {
+                        "m": 262144,
+                        "t": 3,
+                        "p": 4
+                    },
+                    "auth_key": "<b64u:32>",
+                    "password_slot": "<b64u:73>",
+                    "rec_auth": "<b64u:32>",
+                    "recovery_slot": "<b64u:73>",
+                    "phrase_item": {
+                        "id": "<uuid>",
+                        "revision": 1,
+                        "ciphertext": "<b64u:553>"
+                    }
+                }
+            },
+            "response": {
+                "status": 409,
+                "body": {
+                    "error": "account_exists"
+                }
+            }
+        },
+        {
+            "name": "success_for_an_account_made_with_google",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "grant": "<b64u:32>",
+                    "name": "First Mac",
+                    "account_id": "<uuid>",
+                    "rec_auth": "<b64u:32>",
+                    "recovery_slot": "<b64u:73>",
+                    "phrase_item": {
+                        "id": "<uuid>",
+                        "revision": 1,
+                        "ciphertext": "<b64u:553>"
+                    }
+                }
+            },
+            "response": {
+                "status": 201,
+                "body": {
+                    "account_id": "<uuid>",
+                    "token": "<token>"
+                }
+            }
+        }
+    ]
+}

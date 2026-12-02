@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist.old/
+dist.next/
+.astro/
+.env
+.DS_Store
+*.log

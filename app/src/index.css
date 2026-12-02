@@ -1,0 +1,202 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Light and dark follow the OS; there is no in-app switch. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@theme inline {
+  /* Inter Variable is only a stand-in for SF on machines that lack it; nothing is bundled. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* macOS sizes: 13px body, 11px secondary. */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1rem;
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: 0.875rem;
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-destructive-text: var(--destructive-text);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-selected-inactive: var(--selected-inactive);
+  --color-alt-row: var(--alt-row);
+  --color-selection: var(--selection);
+  --color-tertiary: var(--tertiary);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+
+  --radius-sm: calc(var(--radius) * 0.8);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+
+  --shadow-pop: var(--elevation-pop);
+}
+
+/* Apple system colours. */
+:root {
+  color-scheme: light dark;
+
+  --background: #ffffff;
+  --foreground: rgb(0 0 0 / 0.85);
+  --muted-foreground: rgb(0 0 0 / 0.5);
+  --tertiary: rgb(0 0 0 / 0.25);
+  --border: rgb(0 0 0 / 0.1);
+  --alt-row: rgb(0 0 0 / 0.035);
+  --selection: #0063e1;
+  /* Liquid Glass controls. */
+  --glass-fill: rgb(255 255 255 / 0.55);
+  --glass-edge: rgb(0 0 0 / 0.08);
+  --glass-highlight: rgb(255 255 255 / 0.8);
+  --glass-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  --primary: #007aff;
+  --primary-foreground: #ffffff;
+  --ring: rgb(0 122 255 / 0.5);
+  --destructive: #ff3b30;
+  /* The red of a word on a push button, readable on every fill the button takes. */
+  --destructive-text: #bf0012;
+  --success: #34c759;
+  --warning: #ff9500;
+
+  --popover: #ffffff;
+  --popover-foreground: rgb(0 0 0 / 0.85);
+  --secondary-foreground: rgb(0 0 0 / 0.85);
+  --muted: rgb(0 0 0 / 0.05);
+  --accent: rgb(0 0 0 / 0.06);
+  --accent-foreground: rgb(0 0 0 / 0.85);
+  --selected-inactive: rgb(0 0 0 / 0.08);
+  --input: rgb(0 0 0 / 0.15);
+  --control: rgb(0 0 0 / 0.075);
+  --control-hover: rgb(0 0 0 / 0.1);
+  --control-active: rgb(0 0 0 / 0.16);
+  --radius: 0.375rem;
+  --elevation-pop: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 8px 28px rgb(0 0 0 / 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1e1e1e;
+    --foreground: rgb(255 255 255 / 0.85);
+    --muted-foreground: rgb(255 255 255 / 0.55);
+    --tertiary: rgb(255 255 255 / 0.25);
+    --border: rgb(255 255 255 / 0.1);
+    --alt-row: rgb(255 255 255 / 0.045);
+    --selection: #0058d0;
+    --glass-fill: rgb(255 255 255 / 0.08);
+    --glass-edge: rgb(255 255 255 / 0.14);
+    --glass-highlight: rgb(255 255 255 / 0.1);
+    --glass-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+    --primary: #0a84ff;
+    --ring: rgb(10 132 255 / 0.55);
+    --destructive: #ff453a;
+    --destructive-text: #ffa19c;
+    --success: #30d158;
+    --warning: #ff9f0a;
+
+    --popover: #2c2c2e;
+    --popover-foreground: rgb(255 255 255 / 0.85);
+    --secondary-foreground: rgb(255 255 255 / 0.85);
+    --muted: rgb(255 255 255 / 0.08);
+    --accent: rgb(255 255 255 / 0.08);
+    --accent-foreground: rgb(255 255 255 / 0.85);
+    --selected-inactive: rgb(255 255 255 / 0.12);
+    --input: rgb(255 255 255 / 0.15);
+    --control: rgb(255 255 255 / 0.12);
+    --control-hover: rgb(255 255 255 / 0.14);
+    --control-active: rgb(255 255 255 / 0.2);
+    --elevation-pop: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 8px 28px rgb(0 0 0 / 0.5);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+
+  html {
+    @apply font-sans antialiased;
+    overscroll-behavior: none;
+  }
+
+  body {
+    @apply cursor-default bg-background text-sm text-foreground select-none;
+    caret-color: var(--primary);
+  }
+
+  input,
+  textarea,
+  [data-selectable] {
+    @apply select-text;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 30%, transparent);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Liquid Glass: a translucent fill that blurs what is behind it, a hairline edge, a top highlight and a soft shadow. */
+@utility liquid-glass {
+  background-color: var(--glass-fill);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    0 0 0 0.5px var(--glass-edge),
+    inset 0 1px 0 var(--glass-highlight),
+    var(--glass-shadow);
+}
+
+/* A normal push button: a flat tint of the window under it. */
+@utility push-button {
+  background-color: var(--control);
+  &:hover:not([aria-disabled="true"]) {
+    background-color: var(--control-hover);
+  }
+  &:active:not([aria-disabled="true"]) {
+    background-color: var(--control-active);
+  }
+}
+
+@utility animate-pop {
+  animation: pop-in 150ms ease-out backwards;
+}
+
+@utility animate-fade {
+  animation: fade-in 120ms ease-out backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

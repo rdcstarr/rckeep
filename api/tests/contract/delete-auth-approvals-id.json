@@ -1,0 +1,50 @@
+{
+    "endpoint": "DELETE /v1/auth/approvals/{id}",
+    "examples": [
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "state": "denied"
+                }
+            }
+        },
+        {
+            "name": "already_answered",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 409,
+                "body": {
+                    "error": "already_answered"
+                }
+            }
+        },
+        {
+            "name": "not_found",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 404,
+                "body": {
+                    "error": "not_found"
+                }
+            }
+        }
+    ]
+}

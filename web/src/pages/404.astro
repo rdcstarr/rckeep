@@ -1,0 +1,15 @@
+---
+import { t } from '@/i18n/index';
+import Page from '@/layouts/page.astro';
+import Prose from '@/layouts/prose.astro';
+---
+
+<Page title={t('notFound.title')} description={t('notFound.description')}>
+    <Prose>
+        <header class="policy-header">
+            <h1>{t('notFound.heading')}</h1>
+            <p>{t('notFound.text')}</p>
+            <p><a href="/">{t('notFound.home')}</a></p>
+        </header>
+    </Prose>
+</Page>

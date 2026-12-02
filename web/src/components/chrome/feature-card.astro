@@ -1,0 +1,16 @@
+---
+/** One numbered step of the landing page: its number, a short title and what happens. */
+interface Props {
+    number: number;
+    title: string;
+    body: string;
+}
+
+const { number, title, body } = Astro.props;
+---
+
+<li class="feature-card" data-enter="lift">
+    <span class="feature-card__number">{number}</span>
+    <h3>{title}</h3>
+    <p>{body}</p>
+</li>

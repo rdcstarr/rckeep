@@ -1,0 +1,42 @@
+repository: rdcstarr/rckeep
+
+# One checkout serves two sites: api/ (api.rckeep.com) and web/ (rckeep.com). The env files live in ../private, outside
+# the checkout, and are copied in on every deploy, so nobody edits a copy.
+post_deploy:
+  - run: 'test -f ../private/api.env || (echo "no ../private/api.env: put the production one there first" >&2; exit 1)'
+    timeout: 1m
+
+  - run: install -m 600 ../private/api.env api/.env
+    timeout: 1m
+
+  # Composer's own script would delete the cached configuration under the requests being answered, so the manifest is written apart.
+  - run: cd api && php8.5 "$(command -v composer)" install --no-dev --no-scripts --prefer-dist --no-interaction --no-progress --optimize-autoloader && php8.5 artisan package:discover
+    timeout: 10m
+
+  # `health` reports it, so a deploy can be told apart from the one before.
+  - run: git rev-parse HEAD > api/COMMIT
+    timeout: 1m
+
+  # The new code is already in place when the migration runs, and the old one after it if this step fails: code survives the previous
+  # schema, and a migration survives the previous code. A column the code needs goes to main in a push of its own, before the code.
+  - run: cd api && php8.5 artisan migrate --force --no-interaction
+    timeout: 5m
+
+  # The caches hold the environment, hence the umask. `artisan optimize` deletes each one before writing it again; built beside and
+  # moved into place, no request finds one missing or half written.
+  - run: cd api && umask 077 && cache=bootstrap/cache && APP_CONFIG_CACHE=$cache/config.next.php php8.5 artisan config:cache && mv -f $cache/config.next.php $cache/config.php && APP_EVENTS_CACHE=$cache/events.next.php php8.5 artisan event:cache && mv -f $cache/events.next.php $cache/events.php && APP_ROUTES_CACHE=$cache/routes.next.php php8.5 artisan route:cache && mv -f $cache/routes.next.php $cache/routes-v7.php
+    timeout: 2m
+
+  - run: chmod -R o-rwx api/bootstrap/cache api/storage
+    timeout: 1m
+
+  # The API answers through nginx and its own pool, whatever the certificate is; a broken one fails the deploy and rolls back.
+  - run: curl -fsSk --retry 5 --retry-delay 1 --retry-all-errors --connect-to "api.rckeep.com:443:$(hostname -I | cut -d' ' -f1):443" https://api.rckeep.com/v1/health
+    timeout: 1m
+
+  # The website must never undo the API, and a build must never blank the site: it goes to dist.next and is swapped in only when it is complete.
+  - run: install -m 600 ../private/web.env web/.env && cd web && rm -rf dist.next && npm ci --include=dev --no-audit --no-fund && npm run build -- --outDir dist.next && test -s dist.next/index.html && test -s dist.next/privacy/index.html && test -s dist.next/terms/index.html && rm -rf dist.old && { [ ! -d dist ] || mv dist dist.old; } && mv dist.next dist && rm -rf dist.old
+    timeout: 10m
+    continue_on_failure: true
+
+rollback_on_failure: true

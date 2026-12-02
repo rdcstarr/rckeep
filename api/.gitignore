@@ -1,0 +1,12 @@
+/.phpunit.cache
+/vendor
+.DS_Store
+.env
+.env.*
+!.env.example
+/COMMIT
+/auth.json
+/.idea
+/.vscode
+.phpunit.result.cache
+*.log

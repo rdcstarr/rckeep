@@ -1,0 +1,109 @@
+---
+import { installCommand, repository } from '@/config';
+import { t } from '@/i18n/index';
+
+/** The install command with a button that copies it, and the disk image of the latest release as the second way. */
+---
+
+<div class="install" data-enter="lift">
+    <div class="install__panel">
+        <p class="install__label">{t('install.label')}</p>
+        <div class="install__row">
+            <code class="install__command" id="install-command"
+                >{installCommand}</code
+            >
+            <button
+                class="button button--light install__copy"
+                type="button"
+                data-copy-target="install-command"
+                data-copied={t('install.copied')}
+                data-failed={t('install.failed')}
+                data-copied-status={t('install.copiedStatus')}
+                data-failed-status={t('install.failedStatus')}
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true" data-icon="copy">
+                    <rect x="9" y="9" width="11" height="11" rx="2"></rect>
+                    <path d="M5 15V6a2 2 0 0 1 2-2h9"></path>
+                </svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true" data-icon="check">
+                    <path d="m5 12.5 4.5 4.5L19 7.5"></path>
+                </svg>
+                <span data-copy-label>{t('install.copy')}</span>
+            </button>
+        </div>
+        <p class="visually-hidden" role="status" data-copy-status></p>
+    </div>
+    <p class="install__alternative">
+        {t('install.alternative')}{' '}
+        <a href={repository.latestRelease}>{t('install.dmg')}</a>.{' '}
+        {t('install.dmgNote')}
+    </p>
+</div>
+
+<script>
+    const button = document.querySelector<HTMLButtonElement>(
+        '[data-copy-target]',
+    );
+    const label = button?.querySelector<HTMLElement>('[data-copy-label]');
+    const status = document.querySelector<HTMLElement>('[data-copy-status]');
+    const idleLabel = label?.textContent ?? '';
+    let resetTimer: number | undefined;
+
+    /** Puts the text on the clipboard; when the browser refuses, selects it so the keyboard can copy it. */
+    async function copyText(
+        text: string,
+        source: HTMLElement,
+    ): Promise<boolean> {
+        try {
+            await navigator.clipboard.writeText(text);
+
+            return true;
+        } catch {
+            const selection = window.getSelection();
+            const range = document.createRange();
+
+            range.selectNodeContents(source);
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+
+            return false;
+        }
+    }
+
+    /** Shows the outcome of a copy, in the button and for screen readers: success for a moment, a refusal until the next press. */
+    function showOutcome(copied: boolean): void {
+        if (!button || !label || !status) {
+            return;
+        }
+
+        button.dataset.state = copied ? 'copied' : 'failed';
+        label.textContent =
+            (copied ? button.dataset.copied : button.dataset.failed) ?? '';
+        status.textContent =
+            (copied
+                ? button.dataset.copiedStatus
+                : button.dataset.failedStatus) ?? '';
+
+        window.clearTimeout(resetTimer);
+
+        if (!copied) {
+            return;
+        }
+
+        resetTimer = window.setTimeout(() => {
+            delete button.dataset.state;
+            label.textContent = idleLabel;
+            status.textContent = '';
+        }, 2500);
+    }
+
+    button?.addEventListener('click', async () => {
+        const source = document.getElementById(
+            button.dataset.copyTarget ?? '',
+        );
+
+        if (source) {
+            showOutcome(await copyText(source.textContent.trim(), source));
+        }
+    });
+</script>

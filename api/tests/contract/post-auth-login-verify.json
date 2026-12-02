@@ -1,0 +1,49 @@
+{
+    "endpoint": "POST /v1/auth/login/verify",
+    "examples": [
+        {
+            "name": "invalid_code",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "challenge": "<b64u:32>",
+                    "code": "<code:8 digits>"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "invalid_code"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "challenge": "<b64u:32>",
+                    "code": "<code:8 digits>",
+                    "name": "Home Mac"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "token": "<token>",
+                    "account_id": "<uuid>",
+                    "kdf": {
+                        "m": 262144,
+                        "t": 3,
+                        "p": 4
+                    },
+                    "password_slot": "<b64u:73>"
+                }
+            }
+        }
+    ]
+}

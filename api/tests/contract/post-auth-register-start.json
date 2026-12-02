@@ -1,0 +1,76 @@
+{
+    "endpoint": "POST /v1/auth/register/start",
+    "examples": [
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "owner@example.test"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "handle": "<b64u:32>"
+                }
+            }
+        },
+        {
+            "name": "success_for_an_address_that_may_not_register",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "unlisted@example.test"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "handle": "<b64u:32>"
+                }
+            }
+        },
+        {
+            "name": "validation_failed",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "nope"
+                }
+            },
+            "response": {
+                "status": 422,
+                "body": {
+                    "error": "validation_failed"
+                }
+            }
+        },
+        {
+            "name": "too_many_attempts",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "busy@example.test"
+                }
+            },
+            "response": {
+                "status": 429,
+                "headers": {
+                    "Retry-After": "<int>"
+                },
+                "body": {
+                    "error": "too_many_attempts"
+                }
+            }
+        }
+    ]
+}

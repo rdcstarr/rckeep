@@ -1,0 +1,12 @@
+Rckeep - notes
+================
+
+Archive: documente-scanate-2024
+Uploaded: 2026-11-20
+
+- contract-inchiriere.pdf      verified
+- factura-energie-oct.pdf      verified
+- extras-cont-2024.pdf         verified
+
+Everything above was encrypted on this Mac before it left,
+and checked against the stored copy after the upload.

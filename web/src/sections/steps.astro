@@ -1,0 +1,31 @@
+---
+import FeatureCard from '@/components/chrome/feature-card.astro';
+import { t } from '@/i18n/index';
+
+/** How an archive is made, in three steps. */
+---
+
+<section id="how-it-works" class="section steps" data-motion-group="lift">
+    <div class="shell">
+        <div class="section-heading">
+            <h2 data-enter="lift">{t('how.title')}</h2>
+        </div>
+        <ol class="steps__list" role="list" aria-label={t('how.stepsLabel')}>
+            <FeatureCard
+                number={1}
+                title={t('how.drop.title')}
+                body={t('how.drop.body')}
+            />
+            <FeatureCard
+                number={2}
+                title={t('how.encrypt.title')}
+                body={t('how.encrypt.body')}
+            />
+            <FeatureCard
+                number={3}
+                title={t('how.verify.title')}
+                body={t('how.verify.body')}
+            />
+        </ol>
+    </div>
+</section>

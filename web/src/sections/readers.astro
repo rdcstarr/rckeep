@@ -1,0 +1,28 @@
+---
+import { t } from '@/i18n/index';
+
+/** Who can read the data, party by party. */
+const readers = ['you', 'storage', 'server', 'others'] as const;
+---
+
+<section id="who-can-read" class="section readers" data-motion-group="lift">
+    <div class="shell">
+        <div class="section-heading">
+            <h2 data-enter="lift">{t('readers.title')}</h2>
+            <p data-enter="lift">{t('readers.body')}</p>
+        </div>
+        <dl class="readers__list" data-enter="lift">
+            {
+                readers.map((reader) => (
+                    <div class="readers__row">
+                        <dt>{t(`readers.${reader}.who`)}</dt>
+                        <dd>
+                            <strong>{t(`readers.${reader}.answer`)}</strong>{' '}
+                            {t(`readers.${reader}.detail`)}
+                        </dd>
+                    </div>
+                ))
+            }
+        </dl>
+    </div>
+</section>

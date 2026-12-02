@@ -1,0 +1,21 @@
+[
+    { "typed": "ana@example.com", "canonical": "ana@example.com" },
+    { "typed": "  Ana@EXAMPLE.com \n", "canonical": "ana@example.com" },
+    { "typed": "ANA.Maria+tag@Mail.Example.COM", "canonical": "ana.maria+tag@mail.example.com" },
+    { "typed": "ana@münchen.example", "canonical": "ana@xn--mnchen-3ya.example" },
+    { "typed": "ana@MÜNCHEN.example", "canonical": "ana@xn--mnchen-3ya.example" },
+    { "typed": "ana@münchen.example", "canonical": "ana@xn--mnchen-3ya.example" },
+    { "typed": "ana@XN--MNCHEN-3YA.example", "canonical": "ana@xn--mnchen-3ya.example" },
+    { "typed": "ana@straße.example", "canonical": "ana@xn--strae-oqa.example" },
+    { "typed": "ana@ｅｘａｍｐｌｅ.com", "canonical": "ana@example.com" },
+    { "typed": "ȘTEFAN@example.com", "canonical": "ștefan@example.com" },
+    { "typed": "Ștefan@example.com", "canonical": "ștefan@example.com" },
+    { "typed": "ΟΔΥΣΣΕΥΣ@example.com", "canonical": "οδυσσευς@example.com" },
+    { "typed": "ИВАН@example.com", "canonical": "иван@example.com" },
+    { "typed": "ana@ΟΔΟΣ-ΝΕΑ.example", "canonical": "ana@xn----zlbhf3bjb6a.example" },
+    { "typed": "ana@ΟΔΟΣ1.example", "canonical": "ana@xn--1-4lb6abu.example" },
+    { "typed": "ana@example.ΕΛΛΑΣ", "canonical": "ana@example.xn--mxahsa5b" },
+    { "typed": "J\u030cohn@example.com", "canonical": "\u01f0ohn@example.com" },
+    { "typed": "j\u030cohn@example.com", "canonical": "\u01f0ohn@example.com" },
+    { "typed": "\u01f0ohn@example.com", "canonical": "\u01f0ohn@example.com" }
+]

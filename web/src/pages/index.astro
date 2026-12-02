@@ -1,0 +1,15 @@
+---
+import { t } from '@/i18n/index';
+import Page from '@/layouts/page.astro';
+import Hero from '@/sections/hero.astro';
+import Open from '@/sections/open.astro';
+import Readers from '@/sections/readers.astro';
+import Steps from '@/sections/steps.astro';
+---
+
+<Page title={t('meta.title')} description={t('meta.description')}>
+    <Hero />
+    <Steps />
+    <Readers />
+    <Open />
+</Page>

@@ -1,0 +1,96 @@
+# The Rckeep account server with its own PostgreSQL, built from this folder.
+#
+#   cp .env.example .env     # then fill in the lines the README names
+#   docker compose up -d --build
+#
+# The server speaks plain HTTP on 127.0.0.1 only. Put a TLS proxy in front of it: the app refuses any other address.
+name: rckeep
+
+x-logging: &logging
+    driver: json-file
+    options:
+        max-size: 10m
+        max-file: "3"
+
+# A fixed network, so the address the host's proxy arrives from is known and TRUSTED_PROXIES can name it.
+networks:
+    default:
+        ipam:
+            config:
+                - subnet: 10.77.0.0/24
+                  gateway: 10.77.0.1
+
+services:
+    api:
+        image: ${RCKEEP_IMAGE:-rckeep-api:local}
+        build:
+            context: .
+            args:
+                COMMIT: ${COMMIT:-}
+        restart: unless-stopped
+        read_only: true
+        tmpfs:
+            - /tmp
+            - /app/storage:uid=10001,gid=10001,mode=0700
+            - /app/bootstrap/cache:uid=10001,gid=10001,mode=0700
+        cap_drop:
+            - ALL
+        security_opt:
+            - no-new-privileges:true
+        ports:
+            - "${RCKEEP_BIND:-127.0.0.1}:${RCKEEP_PORT:-8080}:8080"
+        depends_on:
+            database:
+                condition: service_healthy
+        environment:
+            # Pinned here, not read from .env: only a non-production environment accepts another Google token endpoint.
+            APP_ENV: production
+            APP_DEBUG: "false"
+            APP_URL: ${APP_URL:-}
+            APP_KEY: ${APP_KEY:-}
+            RCKEEP_SERVER_KEY: ${RCKEEP_SERVER_KEY:-}
+            RCKEEP_MIN_CLIENT_VERSION: ${RCKEEP_MIN_CLIENT_VERSION:-}
+            RCKEEP_MIGRATE: ${RCKEEP_MIGRATE:-true}
+            REGISTRATION_OPEN: ${REGISTRATION_OPEN:-}
+            REGISTRATION_EMAILS: ${REGISTRATION_EMAILS:-}
+            TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+            LOG_LEVEL: ${LOG_LEVEL:-}
+            DB_HOST: database
+            DB_PORT: "5432"
+            DB_DATABASE: rckeep
+            DB_USERNAME: rckeep
+            DB_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty: set it in .env}"
+            MAIL_MAILER: ${MAIL_MAILER:-}
+            MAIL_SCHEME: ${MAIL_SCHEME:-}
+            MAIL_REQUIRE_TLS: ${MAIL_REQUIRE_TLS:-}
+            MAIL_HOST: ${MAIL_HOST:-}
+            MAIL_PORT: ${MAIL_PORT:-}
+            MAIL_USERNAME: ${MAIL_USERNAME:-}
+            MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+            MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+            MAIL_EHLO_DOMAIN: ${MAIL_EHLO_DOMAIN:-localhost}
+            MAIL_REPLY_TO_ADDRESS: ${MAIL_REPLY_TO_ADDRESS:-${MAIL_FROM_ADDRESS:-}}
+            GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+            GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+            GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-}
+        logging: *logging
+
+    database:
+        image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: rckeep
+            POSTGRES_USER: rckeep
+            POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty: set it in .env}"
+        volumes:
+            - database:/var/lib/postgresql
+        healthcheck:
+            # Over TCP: during its first start the server answers on its socket alone, while it is still initialising.
+            test: ["CMD-SHELL", "pg_isready --host=127.0.0.1 --username=rckeep --dbname=rckeep"]
+            interval: 5s
+            timeout: 5s
+            retries: 12
+        logging: *logging
+
+volumes:
+    database:

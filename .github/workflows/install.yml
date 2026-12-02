@@ -1,0 +1,45 @@
+name: Install script
+
+# Checks the one-line installer and the scripts around it: shellcheck, then its tests on Linux and on a Mac under
+# the bash 3.2 that macOS ships, which is the bash `curl | bash` runs there.
+on:
+  push:
+    paths: ["app/install.sh", "app/scripts/**", ".github/workflows/install.yml"]
+  pull_request:
+    paths: ["app/install.sh", "app/scripts/**", ".github/workflows/install.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Shellcheck
+        run: shellcheck -x -P SCRIPTDIR app/install.sh app/scripts/*.sh app/scripts/tests/*.sh app/scripts/mac-checks/*.sh
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer tests
+        run: bash app/scripts/tests/install.test.sh
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer tests under macOS's own bash
+        run: |
+          /bin/bash --version | head -n 1
+          /bin/bash app/scripts/tests/install.test.sh

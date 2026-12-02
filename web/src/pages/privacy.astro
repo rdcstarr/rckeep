@@ -1,0 +1,22 @@
+---
+import PolicySection from '@/components/chrome/policy-section.astro';
+import PolicyText from '@/components/chrome/policy-text.astro';
+import { t, tSections } from '@/i18n/index';
+import Page from '@/layouts/page.astro';
+import Prose from '@/layouts/prose.astro';
+---
+
+<Page title={t('privacy.title')} description={t('privacy.description')}>
+    <Prose>
+        <header class="policy-header">
+            <h1>{t('privacy.heading')}</h1>
+            <p class="policy-header__updated">{t('privacy.updated')}</p>
+            <p><PolicyText text={t('privacy.intro')} /></p>
+        </header>
+        {
+            tSections('privacy.sections').map((section) => (
+                <PolicySection section={section} />
+            ))
+        }
+    </Prose>
+</Page>

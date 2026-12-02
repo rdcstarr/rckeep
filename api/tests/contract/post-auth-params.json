@@ -1,0 +1,95 @@
+{
+    "endpoint": "POST /v1/auth/params",
+    "examples": [
+        {
+            "name": "upgrade_required",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.0.1"
+                },
+                "body": {
+                    "email": "a@example.test"
+                }
+            },
+            "response": {
+                "status": 426,
+                "body": {
+                    "error": "upgrade_required"
+                }
+            }
+        },
+        {
+            "name": "success_unknown_email_looks_like_a_real_one",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "nobody@example.test"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "kdf": {
+                        "m": 262144,
+                        "t": 3,
+                        "p": 4
+                    }
+                }
+            }
+        },
+        {
+            "name": "validation_failed",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "not an email"
+                }
+            },
+            "response": {
+                "status": 422,
+                "body": {
+                    "error": "validation_failed"
+                }
+            }
+        },
+        {
+            "name": "unsupported_media_type",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                }
+            },
+            "response": {
+                "status": 415,
+                "body": {
+                    "error": "unsupported_media_type"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "email": "mac@example.test"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "kdf": {
+                        "m": 262144,
+                        "t": 3,
+                        "p": 4
+                    }
+                }
+            }
+        }
+    ]
+}

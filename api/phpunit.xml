@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+        <!-- Needs a running server: it skips itself unless RCKEEP_API_URL is set. -->
+        <testsuite name="ContractHttp">
+            <directory>tests/ContractHttp</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing"/>
+        <env name="APP_URL" value="https://rckeep.test"/>
+        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="CACHE_STORE" value="database"/>
+        <!--
+            PostgreSQL, because production is PostgreSQL and the guarantees under test (conditional updates,
+            partial unique indexes, row locks) are its own. Its own database: the suite migrates fresh, so
+            sharing `db` would drop development data. CI creates `db_test` in the
+            workflow's postgres service. Host, user and password come from the environment.
+        -->
+        <env name="DB_CONNECTION" value="pgsql"/>
+        <env name="DB_DATABASE" value="db_test"/>
+        <env name="DB_URL" value=""/>
+        <env name="MAIL_MAILER" value="array"/>
+        <env name="MAIL_REQUIRE_TLS" value=""/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="RCKEEP_SERVER_KEY" value="dGVzdC1zZXJ2ZXIta2V5LXRlc3Qtc2VydmVyLWtleSE="/>
+        <env name="RCKEEP_MIN_CLIENT_VERSION" value="0.3.0"/>
+        <env name="REGISTRATION_OPEN" value="true"/>
+        <env name="REGISTRATION_EMAILS" value=""/>
+        <env name="GOOGLE_CLIENT_ID" value="test-client.apps.googleusercontent.com"/>
+        <env name="GOOGLE_CLIENT_SECRET" value="test-client-secret"/>
+        <env name="GOOGLE_TOKEN_URL" value="https://google.test/token"/>
+        <env name="LOG_CHANNEL" value="single"/>
+        <env name="LOG_LEVEL" value="debug"/>
+    </php>
+</phpunit>

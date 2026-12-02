@@ -1,0 +1,46 @@
+---
+import Wordmark from '@/components/brand/wordmark.astro';
+import { getCompany } from '@/company';
+import { repository } from '@/config';
+import { t } from '@/i18n/index';
+
+/** The bottom of every page: the product's links, the legal pages and who the company behind the site is. */
+const company = getCompany();
+const year = new Date().getFullYear();
+---
+
+<footer class="site-footer">
+    <div class="shell site-footer__grid">
+        <div class="site-footer__lead">
+            <a href="/" aria-label={t('nav.home')}>
+                <Wordmark />
+            </a>
+            <p>{t('footer.description')}</p>
+        </div>
+
+        <nav class="site-footer__column" aria-label={t('footer.product')}>
+            <strong>{t('footer.product')}</strong>
+            <a href="/#how-it-works">{t('footer.how')}</a>
+            <a href="/#who-can-read">{t('footer.readers')}</a>
+            <a href="/#open-source">{t('footer.open')}</a>
+            <a href="/#install">{t('footer.install')}</a>
+        </nav>
+
+        <nav class="site-footer__column" aria-label={t('footer.legal')}>
+            <strong>{t('footer.legal')}</strong>
+            <a href="/privacy/">{t('footer.privacy')}</a>
+            <a href="/terms/">{t('footer.terms')}</a>
+            <a href={`mailto:${company.contactEmail}`}>{t('footer.contact')}</a>
+            <a href={repository.source}>{t('footer.source')}</a>
+        </nav>
+
+        <address class="site-footer__company">
+            <strong>{company.name}</strong>
+            <span>{t('footer.registration')} {company.registration}</span>
+            <span>{t('footer.taxId')} {company.taxId}</span>
+            <span>{company.address}</span>
+            <a href={`mailto:${company.contactEmail}`}>{company.contactEmail}</a>
+            <span>© {year} {company.name}. {t('footer.rights')}</span>
+        </address>
+    </div>
+</footer>

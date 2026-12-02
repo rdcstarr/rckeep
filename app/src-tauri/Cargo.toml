@@ -1,0 +1,95 @@
+[package]
+name = "rckeep"
+version = "0.3.6"
+description = "Encrypted cold archive for macOS"
+authors = ["Rckeep"]
+edition = "2024"
+license = "AGPL-3.0-only"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+# Lets the account client trust a throwaway certificate authority and name its own version, and lets tests pause a preview between
+# its checks; only the dev-dependency below turns it on.
+test-trust = []
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "rckeep_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-os = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+reqwest = { version = "0.13", features = ["json", "multipart", "query"] }
+bip39 = { version = "3", features = ["zeroize"] }
+rand = "0.10"
+thiserror = "2"
+tempfile = "3"
+time = { version = "0.3", features = ["formatting", "parsing"] }
+unicode-normalization = "0.1"
+rustix = { version = "1", features = ["fs"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "time"] }
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+argon2 = { version = "0.6", features = ["zeroize"] }
+hkdf = "0.13"
+sha2 = "0.11"
+chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+subtle = "2"
+zxcvbn = "3"
+uuid = { version = "1", features = ["serde"] }
+base64 = "0.23"
+zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSData", "NSDictionary", "NSGeometry", "NSURL"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSWorkspace", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics", "NSColor", "NSColorSpace", "NSFontDescriptor", "NSPasteboard", "objc2-core-foundation", "objc2-uniform-type-identifiers"] }
+objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType", "UTCoreTypes"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["linux-native"] }
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+# The crate itself, so that every test target sees `test-trust` and no other build does.
+rckeep = { path = ".", features = ["test-trust"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+tokio = { version = "1", features = ["io-util", "test-util"] }
+tokio-rustls = "0.26"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# The zip libraries are compiled optimised even in debug builds, so the zip tests finish in seconds.
+[profile.dev.package.zip]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.zlib-rs]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+
+# Argon2 at 256 MiB would take minutes unoptimised, so the key tests run it optimised even in debug builds.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

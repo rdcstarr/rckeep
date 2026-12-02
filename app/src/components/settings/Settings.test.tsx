@@ -1,0 +1,245 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import App from "@/App";
+import Settings from "@/components/settings/Settings";
+import type { AccountState } from "@/lib/accountApi";
+import { ACCOUNT_PROPS, accountState, signedIn } from "@/test/account";
+import { mockBackend, type Handlers } from "@/test/backend";
+import { innerDialog, onlySettings, openPage } from "@/test/settings";
+import { NO_UPDATER } from "@/test/updater";
+
+vi.mock("@tauri-apps/api/webview", () => ({
+  getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }),
+}));
+
+/** Starts the app on a connected Mac whose account is `account`. */
+function launch(account: AccountState, handlers: Handlers = {}) {
+  mockBackend({
+    stage: () => "ready",
+    saved_connection: () => ({ address: "https://s3.example.com", bucket: "my-bucket", accessKeyId: "GK1" }),
+    list_archives: () => [],
+    account_state: () => account,
+    ...handlers,
+  });
+  render(<App />);
+}
+
+/** Presses the gear and returns the Settings dialog. */
+async function openSettings() {
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  return screen.findByRole("dialog", { name: "Settings" });
+}
+
+/** The sidebar entry with this name. */
+const tab = (name: string) => screen.getByRole("tab", { name });
+
+test("the gear opens Settings on Account, with Account, Storage and App in the sidebar", async () => {
+  launch(signedIn());
+  const dialog = await openSettings();
+
+  expect(within(dialog).getAllByRole("tab").map((entry) => entry.textContent)).toEqual(["Account", "Storage", "App"]);
+  expect(tab("Account").getAttribute("aria-selected")).toBe("true");
+  expect(within(dialog).getByRole("heading", { name: "Account" })).toBeTruthy();
+  expect(await within(dialog).findByText("ana@example.com")).toBeTruthy();
+});
+
+test("each sidebar entry shows its page and only its page", async () => {
+  launch(signedIn());
+  const dialog = await openSettings();
+  await within(dialog).findByText("ana@example.com");
+
+  await openPage("Storage");
+  expect(await within(dialog).findByLabelText("S3 address")).toBeTruthy();
+  expect(within(dialog).getByRole("heading", { name: "Storage" })).toBeTruthy();
+  expect(within(dialog).queryByText("ana@example.com")).toBeNull();
+  expect(within(dialog).queryByText("Version 0.2.0")).toBeNull();
+
+  await openPage("App");
+  expect(await within(dialog).findByText("Version 0.2.0")).toBeTruthy();
+  expect(within(dialog).getByRole("heading", { name: "App" })).toBeTruthy();
+  expect(within(dialog).queryByLabelText("S3 address")).toBeNull();
+
+  await openPage("Account");
+  expect(await within(dialog).findByText("ana@example.com")).toBeTruthy();
+});
+
+test("Settings opens on Account again after it was closed on another page", async () => {
+  launch(signedIn());
+  const dialog = await openSettings();
+  await openPage("App");
+  await within(dialog).findByText("Version 0.2.0");
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await openSettings();
+
+  expect(tab("Account").getAttribute("aria-selected")).toBe("true");
+});
+
+test("the Account page's actions each open their own dialog", async () => {
+  launch(signedIn({ googleAvailable: true }));
+  const dialog = await openSettings();
+
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Change password" }));
+  expect(within(await innerDialog()).getByRole("heading", { name: "Change password" })).toBeTruthy();
+  fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+  await onlySettings();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect Google" }));
+  expect(within(await innerDialog()).getByRole("heading", { name: "Connect Google" })).toBeTruthy();
+  fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+  await onlySettings();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Log out other Macs" }));
+  expect(await screen.findByRole("alertdialog")).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Log out" }));
+  expect(within(await screen.findByRole("alertdialog")).getByText("Log out of the account?")).toBeTruthy();
+});
+
+test("Log out is the last thing on the Account page, behind a hairline", async () => {
+  launch(signedIn({ googleAvailable: true }));
+  const dialog = await openSettings();
+  const logOut = await within(dialog).findByRole("button", { name: "Log out" });
+  const buttons = within(dialog).getAllByRole("button").filter((button) => button.closest("[role=tabpanel]"));
+
+  expect(buttons[buttons.length - 1]).toBe(logOut);
+  expect(logOut.parentElement?.className).toContain("border-t");
+});
+
+test("the Storage page's action asks about an address that is not encrypted", async () => {
+  launch(signedIn(), {
+    test_connection: () => ({ ok: true }),
+    save_connection: () => {
+      throw "plain http";
+    },
+  });
+  const dialog = await openSettings();
+  await openPage("Storage");
+  fireEvent.change(await within(dialog).findByLabelText("Secret Key"), { target: { value: "new-secret" } });
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Save" }, { timeout: 3000 }));
+
+  expect(within(await screen.findByRole("alertdialog")).getByText("This address is not encrypted")).toBeTruthy();
+});
+
+test("Close is a normal button on every page, so Save is the one default button of Storage", async () => {
+  launch(signedIn(), { test_connection: () => ({ ok: true }), save_connection: () => "ready" });
+  const dialog = await openSettings();
+  const close = within(dialog).getByRole("button", { name: "Close" });
+  expect(close.getAttribute("data-variant")).toBe("outline");
+
+  await openPage("Storage");
+  fireEvent.change(await within(dialog).findByLabelText("Secret Key"), { target: { value: "new-secret" } });
+  const save = await within(dialog).findByRole("button", { name: "Save" }, { timeout: 3000 });
+
+  expect(save.getAttribute("data-variant")).toBe("default");
+  expect(close.getAttribute("data-variant")).toBe("outline");
+  const defaults = within(dialog).getAllByRole("button").filter((button) => button.getAttribute("data-variant") === "default");
+  expect(defaults).toEqual([save]);
+});
+
+test("the Storage page explains in one line that the saved connection is replaced only if the new one works", async () => {
+  launch(signedIn());
+  const dialog = await openSettings();
+  await openPage("Storage");
+
+  expect(
+    await within(dialog).findByText(
+      "Enter a new Access Key ID and Secret Key. The saved connection is replaced only if the new one works.",
+    ),
+  ).toBeTruthy();
+});
+
+test("a saved connection that cannot be read says so with Try again, instead of empty locked fields, and Try again reads it again", async () => {
+  let failing = true;
+  const calls: string[] = [];
+  launch(signedIn(), {
+    saved_connection: () => {
+      calls.push("read");
+      if (failing) throw new Error("backend unavailable");
+      return { address: "https://s3.example.com", bucket: "my-bucket", accessKeyId: "GK1" };
+    },
+  });
+  const dialog = await openSettings();
+  await openPage("Storage");
+
+  expect(await within(dialog).findByText("The saved connection could not be read.")).toBeTruthy();
+  expect(within(dialog).queryByLabelText("Bucket")).toBeNull();
+
+  failing = false;
+  fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+
+  expect(((await within(dialog).findByLabelText("Bucket")) as HTMLInputElement).value).toBe("my-bucket");
+  expect(within(dialog).queryByText("The saved connection could not be read.")).toBeNull();
+  expect(calls.length).toBeGreaterThanOrEqual(2);
+});
+
+test("the App page's action checks for updates and says what it found", async () => {
+  launch(signedIn());
+  const dialog = await openSettings();
+  await openPage("App");
+
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Check for updates" }));
+
+  expect(await within(dialog).findByText("You have the latest version.")).toBeTruthy();
+});
+
+test("the arrow keys move through the sidebar and show the page they land on", async () => {
+  launch(signedIn());
+  const dialog = await openSettings();
+  await within(dialog).findByText("ana@example.com");
+  tab("Account").focus();
+
+  fireEvent.keyDown(tab("Account"), { key: "ArrowDown" });
+  await waitFor(() => expect(tab("Storage").getAttribute("aria-selected")).toBe("true"));
+  expect(document.activeElement).toBe(tab("Storage"));
+  expect(await within(dialog).findByLabelText("S3 address")).toBeTruthy();
+
+  fireEvent.keyDown(tab("Storage"), { key: "ArrowDown" });
+  await waitFor(() => expect(tab("App").getAttribute("aria-selected")).toBe("true"));
+  expect(await within(dialog).findByText("Version 0.2.0")).toBeTruthy();
+
+  fireEvent.keyDown(tab("App"), { key: "ArrowUp" });
+  await waitFor(() => expect(tab("Storage").getAttribute("aria-selected")).toBe("true"));
+});
+
+test("Escape closes Settings and leaves the library as it was", async () => {
+  launch(signedIn());
+  const dialog = await openSettings();
+  await within(dialog).findByText("ana@example.com");
+
+  fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("heading", { name: "Archives" })).toBeTruthy();
+});
+
+test("without an account no page of Settings is shown", () => {
+  mockBackend({ saved_connection: () => ({ address: "https://s3.example.com", bucket: "b", accessKeyId: "GK1" }) });
+  const onClose = vi.fn();
+  render(
+    <Settings
+      {...ACCOUNT_PROPS}
+      account={accountState()}
+      updater={NO_UPDATER}
+      transfersBusy={false}
+      open
+      onClose={onClose}
+      onConnected={() => {}}
+    />,
+  );
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(onClose).toHaveBeenCalled();
+});
+
+test("a Mac that is not signed in shows Sign in, with no gear and no Settings", async () => {
+  launch(accountState(), { stage: () => "connect" });
+
+  expect(await screen.findByRole("heading", { name: "Sign in to Rckeep" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+  expect(screen.queryByRole("tab")).toBeNull();
+});

@@ -1,0 +1,159 @@
+{
+    "endpoint": "GET /v1/auth/approvals",
+    "examples": [
+        {
+            "name": "unauthenticated",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                }
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": "unauthenticated"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "approvals": [
+                        {
+                            "id": "<uuid>",
+                            "state": "waiting",
+                            "name": "New Mac",
+                            "created_at": "<time>",
+                            "expires_at": "<time>",
+                            "mismatch": false,
+                            "tries_left": 5,
+                            "answered_here": false
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "success_with_a_mismatch",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "approvals": [
+                        {
+                            "id": "<uuid>",
+                            "state": "waiting",
+                            "name": "New Mac",
+                            "created_at": "<time>",
+                            "expires_at": "<time>",
+                            "mismatch": true,
+                            "tries_left": 4,
+                            "answered_here": false
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "success_with_an_answered_request",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "approvals": [
+                        {
+                            "id": "<uuid>",
+                            "state": "answered",
+                            "name": "New Mac",
+                            "created_at": "<time>",
+                            "expires_at": "<time>",
+                            "mismatch": false,
+                            "tries_left": 4,
+                            "answered_here": true
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "success_with_a_taken_request",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "approvals": [
+                        {
+                            "id": "<uuid>",
+                            "state": "taken",
+                            "name": "New Mac",
+                            "created_at": "<time>",
+                            "expires_at": "<time>",
+                            "mismatch": false,
+                            "tries_left": 4,
+                            "answered_here": true
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "success_with_a_failed_request",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "approvals": [
+                        {
+                            "id": "<uuid>",
+                            "state": "taken",
+                            "name": "New Mac",
+                            "created_at": "<time>",
+                            "expires_at": "<time>",
+                            "mismatch": false,
+                            "tries_left": 4,
+                            "answered_here": true
+                        },
+                        {
+                            "id": "<uuid>",
+                            "state": "failed",
+                            "name": "New Mac",
+                            "created_at": "<time>",
+                            "expires_at": "<time>",
+                            "mismatch": true,
+                            "tries_left": 0,
+                            "answered_here": false
+                        }
+                    ]
+                }
+            }
+        }
+    ]
+}

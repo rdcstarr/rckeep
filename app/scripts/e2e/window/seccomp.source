@@ -1,0 +1,8 @@
+seccomp.json is Docker's default seccomp profile plus one rule that allows add_key, keyctl and request_key, which the
+kernel keyring behind the Linux Keychain of the app needs and the default profile refuses.
+
+Upstream:  github.com/moby/moby, tag docker-v29.1.3 (the Docker Engine this was made for), commit fbf3ed25f893e6ce21336f1101590e40a13934f4
+File:      vendor/github.com/moby/profiles/seccomp/default.json, SHA-256 01536f1d1df938ae611eba20d6349e0de7a99b6ecdee1549427a0b01b8301e28
+Made with: jq --indent 2 '.syscalls += [{"names": ["add_key", "keyctl", "request_key"], "action": "SCMP_ACT_ALLOW"}]' default.json > seccomp.json
+
+To update it, fetch the file of the Engine's tag again, check its hash, and make seccomp.json the same way.

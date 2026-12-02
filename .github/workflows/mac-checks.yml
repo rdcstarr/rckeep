@@ -1,0 +1,208 @@
+name: Mac checks
+
+# Installs one release on a macOS runner and checks what only a Mac can show: the install, the quarantine mark, the
+# launch, the signature of latest.json against the key built into the app, and, where macOS lets a script drive
+# windows, the window flows against a throwaway storage from `rclone serve s3` and the account service of this checkout,
+# run on the runner by service.sh behind TLS from a throwaway authority: Sign in, an account made with a mailed code, the
+# words, the storage added, uploads, downloads, the delete, the menu bar item, the quit question, the icons, logging out
+# and signing in again. The tests job runs the
+# app's own tests on a Mac, from the checked-out source rather than the release. What a runner refuses is listed as not
+# seen in the job summary and in results.json; it never fails the job, a wrong result does. The steps are scripts
+# under app/scripts/mac-checks.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to check, for example v0.2.6
+        required: true
+        type: string
+      e2e_run:
+        description: The run id of the end-to-end tests against production (empty skips them)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    # The input is an untrusted string: it reaches the scripts only through the environment, and each of them
+    # refuses anything but v1.2.3.
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Probe the runner
+        run: app/scripts/mac-checks/probe.sh
+
+      # The first step that does anything: a service that does not come up is one failed check, and the window flows that
+      # need it are not seen. It installs PHP, PostgreSQL, Caddy and Mailpit from Homebrew and has six minutes.
+      - name: Start the account service
+        timeout-minutes: 10
+        run: app/scripts/mac-checks/service.sh start
+
+      - name: Fetch the release
+        run: app/scripts/mac-checks/fetch-release.sh
+
+      - name: Verify latest.json against the built-in key
+        run: app/scripts/mac-checks/verify-manifest.sh
+
+      - name: Install the release
+        id: install
+        run: app/scripts/mac-checks/install-release.sh
+
+      - name: Verify the installed app
+        run: app/scripts/mac-checks/verify-install.sh
+
+      - name: Launch and stay up
+        run: app/scripts/mac-checks/launch.sh
+
+      - name: Refuse to install over the running app
+        run: app/scripts/mac-checks/refuse-running.sh
+
+      - name: Drive the window flows
+        timeout-minutes: 25
+        run: app/scripts/mac-checks/drive.sh
+
+      - name: Drive the flows that need archives
+        # A step that timed out must not skip the ones after it; they need an installed app.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 30
+        run: app/scripts/mac-checks/flows.sh
+
+      - name: Open a file that carries the app's mark
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 5
+        run: app/scripts/mac-checks/marked.sh
+
+      - name: Empty the temp folder around the socket
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 5
+        run: app/scripts/mac-checks/socket.sh
+
+      - name: Reinstall over the app and over both names
+        # A step that timed out must not skip the ones after it; they need an installed app.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: app/scripts/mac-checks/reinstall.sh
+
+      - name: Update from the app when the release is not the latest
+        # A step that timed out must not skip the ones after it; they need an installed app.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: app/scripts/mac-checks/update.sh
+
+      # Always, and never for longer than this: what follows it is the results of everything above.
+      - name: Stop the account service
+        if: always()
+        timeout-minutes: 3
+        run: app/scripts/mac-checks/service.sh stop
+
+      - name: Summarise
+        if: always()
+        run: app/scripts/mac-checks/summary.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-checks
+          path: ${{ runner.temp }}/mc-out
+          if-no-files-found: ignore
+
+  # The app's own tests on a Mac, apart from the release under check: a cold Rust build must not eat the other job's time.
+  tests:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Fetch rclone sidecar
+        run: app/scripts/fetch-rclone.sh aarch64-apple-darwin
+
+      - run: npm ci
+        working-directory: app
+
+      - name: Run Vitest, cargo test and clippy
+        run: app/scripts/mac-checks/run-tests.sh
+
+      - name: Summarise
+        if: always()
+        run: app/scripts/mac-checks/summary.sh 'mac-checks tests'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-tests
+          path: ${{ runner.temp }}/mc-out
+          if-no-files-found: ignore
+
+  # The end-to-end tests against the account service in production, with a throwaway mailbox. The run id is an untrusted string: the
+  # script refuses anything but lower-case letters and digits. The mailbox's credentials are a secret of the environment, emptied after.
+  e2e:
+    if: inputs.e2e_run != ''
+    runs-on: macos-latest
+    timeout-minutes: 40
+    environment: mac-checks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Fetch rclone sidecar
+        run: app/scripts/fetch-rclone.sh aarch64-apple-darwin
+
+      # Built here, without the mailbox's credentials, so that no build script or macro can read them: the next step only runs the tests.
+      - name: Build the end-to-end tests
+        run: cargo test --locked --test e2e --no-run
+        working-directory: app/src-tauri
+
+      - name: Run the end-to-end tests
+        env:
+          RCKEEP_E2E_RUN: ${{ inputs.e2e_run }}
+          RCKEEP_E2E_IMAP: ${{ secrets.RCKEEP_E2E_IMAP }}
+        run: app/scripts/mac-checks/e2e.sh
+
+      - name: Summarise
+        if: always()
+        run: app/scripts/mac-checks/summary.sh 'mac-checks end to end'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-e2e
+          path: ${{ runner.temp }}/mc-out
+          if-no-files-found: ignore

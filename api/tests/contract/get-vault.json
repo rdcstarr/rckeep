@@ -1,0 +1,89 @@
+{
+    "endpoint": "GET /v1/vault",
+    "examples": [
+        {
+            "name": "unauthenticated",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                }
+            },
+            "response": {
+                "status": 401,
+                "body": {
+                    "error": "unauthenticated"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "account": {
+                        "email": "vault@example.test",
+                        "has_password": true,
+                        "google": false
+                    },
+                    "items": [
+                        {
+                            "id": "<uuid>",
+                            "kind": "phrase",
+                            "revision": 1,
+                            "deleted": false,
+                            "ciphertext": "<b64u:553>"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "success_with_a_tombstone",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "account": {
+                        "email": "vault@example.test",
+                        "has_password": true,
+                        "google": false
+                    },
+                    "items": [
+                        {
+                            "id": "<uuid>",
+                            "kind": "phrase",
+                            "revision": 1,
+                            "deleted": false,
+                            "ciphertext": "<b64u:553>"
+                        },
+                        {
+                            "id": "<uuid>",
+                            "kind": "storage",
+                            "revision": 3,
+                            "deleted": true,
+                            "ciphertext": "<b64u:553>"
+                        },
+                        {
+                            "id": "<uuid>",
+                            "kind": "storage",
+                            "revision": 1,
+                            "deleted": true,
+                            "ciphertext": "<b64u:553>"
+                        }
+                    ]
+                }
+            }
+        }
+    ]
+}

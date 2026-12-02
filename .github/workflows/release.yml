@@ -1,0 +1,286 @@
+name: Release
+
+# A v* tag builds without any secret, then waits for the owner's approval of the `release` environment before the
+# publish job signs the updater bundle and creates the GitHub Release as a prerelease, which neither installed apps nor
+# get.rckeep.com see until it is made the latest by hand. The image job then pushes the server image of that tag. A manual run
+# only builds and keeps the dmg.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No rust-cache here: a poisoned cache must not reach the bundle that gets signed.
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - run: npm ci
+        working-directory: app
+
+      - name: Fetch rclone sidecars
+        run: |
+          app/scripts/fetch-rclone.sh aarch64-apple-darwin
+          app/scripts/fetch-rclone.sh x86_64-apple-darwin
+          app/scripts/fetch-rclone.sh universal-apple-darwin
+
+      # The updater artifacts are switched off because they need the signing key, which this job never holds.
+      - name: Build the universal app
+        run: npx tauri build --target universal-apple-darwin --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        working-directory: app
+
+      # The same layout tauri's updater expects: Rckeep.app at the root of the archive, no AppleDouble files.
+      - name: Package the app and the dmg
+        run: |
+          bundle=app/src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir release-assets
+          COPYFILE_DISABLE=1 tar -czf release-assets/Rckeep_universal.app.tar.gz -C "$bundle/macos" Rckeep.app
+          cp "$bundle"/dmg/*.dmg release-assets/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rckeep-macos
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # Installed from the lockfile with its scripts off, in a step that holds no secret.
+      - run: npm ci --ignore-scripts
+        working-directory: app
+
+      - name: Check that the tag is the app's version
+        run: |
+          version="$(jq -r .version app/src-tauri/tauri.conf.json)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match tauri.conf.json version $version" >&2
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rckeep-macos
+          path: release-assets
+
+      # The only step that sees the signing key.
+      - name: Sign the updater bundle
+        run: npx tauri signer sign --app-version "${GITHUB_REF_NAME#v}" "$GITHUB_WORKSPACE/release-assets/Rckeep_universal.app.tar.gz"
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      # The manifest every installed app reads: one bundle serves both Mac architectures.
+      - name: Write latest.json
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Rckeep_universal.app.tar.gz"
+          jq -n \
+            --arg version "$version" \
+            --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
+            --arg url "$url" \
+            --arg signature "$(cat release-assets/Rckeep_universal.app.tar.gz.sig)" \
+            '{version: $version, notes: "", pub_date: $pub_date,
+              platforms: ([ "darwin-aarch64", "darwin-x86_64", "darwin-aarch64-app", "darwin-x86_64-app" ]
+                | map({(.): {signature: $signature, url: $url}}) | add)}' \
+            > release-assets/latest.json
+
+      # The script installs exactly the bundle it was published with.
+      - name: Stamp the install script
+        run: |
+          sha256="$(sha256sum release-assets/Rckeep_universal.app.tar.gz | cut -d' ' -f1)"
+          sed -e "s/@VERSION@/${GITHUB_REF_NAME#v}/g" -e "s/@SHA256@/$sha256/g" app/install.sh > release-assets/install.sh
+          if grep -nE '@(VERSION|SHA256)@' release-assets/install.sh; then
+            echo "install.sh still holds a placeholder" >&2
+            exit 1
+          fi
+          bash -n release-assets/install.sh
+
+      # releases/latest skips a prerelease, so nothing is offered to anybody before its checks have passed.
+      - name: Create the GitHub Release
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --title "Rckeep $GITHUB_REF_NAME" --notes ""
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The API's own checks, on the commit of this tag, before an image is pushed from it.
+  api-checks:
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/api.yml
+
+  # The server image self-hosters run, pushed once the release exists and the owner has approved it again. Nothing that
+  # came before depends on it, and its only credential is this workflow's own token. No `latest` tag: a self-hoster
+  # names a version, and a version that exists is never pushed over.
+  image:
+    needs: [publish, api-checks]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    # No environment of its own: it runs only after `publish`, which the owner approved, it never replaces a version, and the
+    # environment that holds the signing key stays with the one job that signs.
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # QEMU runs the arm64 half of the build; both its image and BuildKit's are pinned by digest.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # moby/buildkit v0.35.1
+          driver-opts: image=moby/buildkit@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # Only the registry's own "no such tag" (404) lets a push go on. For a package that does not exist yet the registry may
+      # refuse with 401 or 403 instead; that counts as absent only when GitHub's package API says, with its own 404, that
+      # there is no such package. Everything else, a rate limit and an outage included, stops the release.
+      - name: Name the image, and refuse a version that already exists
+        id: image
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          package=rdcstarr/rckeep-api
+          body="$(mktemp)"
+
+          status="$(curl --silent --output "$body" --write-out '%{http_code}' --user "$GITHUB_ACTOR:$GH_TOKEN" \
+            "$REGISTRY/token?service=ghcr.io&scope=repository:$package:pull")"
+          from=token
+          if [ "$status" = 200 ]; then
+            token="$(jq -r .token "$body")"
+            status="$(curl --silent --output "$body" --write-out '%{http_code}' --header "Authorization: Bearer $token" \
+              --header 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+              "$REGISTRY/v2/$package/manifests/$version")"
+            from=manifest
+          fi
+
+          case "$status" in
+            404)
+              # The token endpoint knows no tags, so its 404 says nothing about one.
+              if [ "$from" = manifest ]; then
+                exit 0
+              fi
+              ;;
+            200)
+              echo "ghcr.io/$package:$version already exists and is never replaced" >&2
+              exit 1
+              ;;
+            401 | 403)
+              # The manifest answer must say the name is unknown or denied; the token endpoint has no such body.
+              if [ "$from" = token ] || grep -qE 'NAME_UNKNOWN|DENIED|UNAUTHORIZED' "$body"; then
+                package_status="$(curl --silent --output /dev/null --write-out '%{http_code}' --header "Authorization: Bearer $GH_TOKEN" \
+                  "$API/users/rdcstarr/packages/container/rckeep-api")"
+                if [ "$package_status" = 404 ]; then
+                  exit 0
+                fi
+              fi
+              ;;
+          esac
+          echo "the registry answered $status to the $from request, which does not say that $package:$version is absent" >&2
+          cat "$body" >&2
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REGISTRY: https://ghcr.io
+          API: https://api.github.com
+
+      # No build cache from outside: a poisoned cache must not reach the image. The two builds below share only this job's builder.
+      - name: Build the image to try it
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: api
+          load: true
+          tags: rckeep-api:release
+          build-args: |
+            COMMIT=${{ github.sha }}
+            VERSION=${{ steps.image.outputs.version }}
+
+      # The built image, not a rebuild of it, behind the test stack: it must start, migrate and answer health with its commit.
+      - name: Start the built image
+        working-directory: api
+        run: |
+          tests/standin/write-env.sh
+          docker compose -f compose.yaml -f compose.test.yaml up -d --wait
+          health="$(curl --fail --silent --show-error --cacert tests/standin/ca/ca.pem https://localhost:8443/v1/health)"
+          echo "$health"
+          test "$(jq -r .commit <<< "$health")" = "$GITHUB_SHA"
+        env:
+          RCKEEP_IMAGE: rckeep-api:release
+
+      - name: Stop the built image
+        if: always()
+        working-directory: api
+        run: docker compose -f compose.yaml -f compose.test.yaml down --volumes
+
+      # The attestation records where and from what the image was built.
+      - name: Push the image
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: api
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/rdcstarr/rckeep-api:${{ steps.image.outputs.version }}
+          build-args: |
+            COMMIT=${{ github.sha }}
+            VERSION=${{ steps.image.outputs.version }}
+          provenance: mode=max
+
+  # Writing to the release needs contents: write, which the job that builds the image never holds.
+  attach-digest:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Attach the image's digest to the release
+        run: |
+          printf '%s\n' "ghcr.io/rdcstarr/rckeep-api:${GITHUB_REF_NAME#v}@${DIGEST}" > rckeep-api-image.txt
+          gh release upload "$GITHUB_REF_NAME" rckeep-api-image.txt --repo "$GITHUB_REPOSITORY"
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,108 @@
+{
+    "endpoint": "POST /v1/auth/google/result",
+    "examples": [
+        {
+            "name": "waiting",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "challenge": "<uuid>",
+                    "secret": "<b64u:32>",
+                    "appr_auth": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "state": "waiting",
+                    "mismatch": false,
+                    "tries_left": 5
+                }
+            }
+        },
+        {
+            "name": "invalid_challenge",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "secret": "<b64u:32>",
+                    "challenge": "<uuid>",
+                    "appr_auth": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "invalid_challenge"
+                }
+            }
+        },
+        {
+            "name": "waiting_after_words_that_did_not_match",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "challenge": "<uuid>",
+                    "secret": "<b64u:32>",
+                    "appr_auth": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "state": "waiting",
+                    "mismatch": true,
+                    "tries_left": 4
+                }
+            }
+        },
+        {
+            "name": "approved",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "challenge": "<uuid>",
+                    "secret": "<b64u:32>",
+                    "appr_auth": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "state": "approved",
+                    "ciphertext": "<b64u:73>",
+                    "token": "<token>",
+                    "account_id": "<uuid>"
+                }
+            }
+        },
+        {
+            "name": "ended",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "challenge": "<uuid>",
+                    "secret": "<b64u:32>",
+                    "appr_auth": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "state": "ended",
+                    "reason": "denied"
+                }
+            }
+        }
+    ]
+}

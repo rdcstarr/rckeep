@@ -1,0 +1,547 @@
+{
+  "app": {
+    "name": "Rckeep"
+  },
+  "common": {
+    "close": "Închide",
+    "cancel": "Anulează",
+    "retry": "Încearcă din nou",
+    "continue": "Continuă",
+    "download": "Descarcă",
+    "delete": "Șterge",
+    "open": "Deschide",
+    "preview": "Previzualizare",
+    "back": "Înapoi"
+  },
+  "errors": {
+    "unreachable": "Nu mă pot conecta la stocare. Verifică internetul și încearcă din nou.",
+    "generic": "Ceva nu a mers. Încearcă din nou."
+  },
+  "stage": {
+    "loading": "Se deschide Rckeep…",
+    "failed": "Rckeep nu a putut porni."
+  },
+  "settings": {
+    "open": "Setări",
+    "title": "Setări",
+    "description": "Contul, stocarea și aplicația.",
+    "loading": "Se încarcă conexiunea salvată…",
+    "storageDescription": "Introdu un Access Key ID și un Secret Key noi. Conexiunea salvată se înlocuiește doar dacă cea nouă funcționează.",
+    "unreadable": "Conexiunea salvată nu a putut fi citită.",
+    "plainHttp": "Această stocare nu este accesată printr-o conexiune criptată.",
+    "pages": {
+      "account": "Cont",
+      "storage": "Stocare",
+      "app": "Aplicație"
+    }
+  },
+  "connect": {
+    "title": "Adaugă stocarea",
+    "description": "Contul tău păstrează datele stocării criptate și la fel pe toate Mac-urile tale. Completează-le și conexiunea se testează singură.",
+    "fields": {
+      "address": "Adresa S3",
+      "addressPlaceholder": "https://s3.exemplu.com",
+      "bucket": "Bucket",
+      "bucketPlaceholder": "arhiva-mea",
+      "accessKeyId": "Access Key ID",
+      "secretKey": "Secret Key",
+      "showSecret": "Arată cheia secretă",
+      "hideSecret": "Ascunde cheia secretă"
+    },
+    "status": {
+      "idle": "Completează toate cele patru câmpuri și conexiunea se testează automat.",
+      "testing": "Se testează…",
+      "ok": "Conectat",
+      "saving": "Se salvează…",
+      "tested": "Conexiunea funcționează. Salvează ca s-o folosești.",
+      "idleKeys": "Scrie un Secret Key nou și cheile se testează automat."
+    },
+    "failure": {
+      "unreachable": "Adresa nu poate fi accesată. Verifică adresa și conexiunea la internet.",
+      "refused": "Stocarea a refuzat această cheie. Verifică Access Key ID și Secret Key.",
+      "readOnly": "Această cheie poate citi, dar nu poate scrie. Folosește o cheie care face ambele.",
+      "notFound": "Bucketul nu a fost găsit. Verifică numele lui.",
+      "other": "Conexiunea a eșuat.",
+      "request": "Conexiunea nu a putut fi testată. Încearcă din nou.",
+      "busy": "Încă nesalvat: se termină întâi transferurile în curs, apoi apasă Salvează. Dacă închizi fereastra, ce ai scris se pierde.",
+      "updating": "Nesalvat: se instalează o actualizare. Apasă Încearcă din nou după ce se termină; dacă aplicația repornește, scrie din nou cheia.",
+      "account": "Un cont ține o singură stocare, așa că adresa și bucketul ei nu se pot schimba."
+    },
+    "plainHttp": {
+      "title": "Această adresă nu este criptată",
+      "description": "Începe cu http:// în loc de https://. Oricine se află în rețea între acest Mac și stocare poate vedea ce se cere și poate răspunde în locul ei, așa că nu te poți baza pe ce află Rckeep despre arhivele tale. Folosește-o doar într-o rețea de încredere, cum este a ta.",
+      "confirm": "Folosește-o"
+    },
+    "save": "Salvează"
+  },
+  "create": {
+    "preparing": "Se pregătește arhiva…",
+    "copy": "Copiază cuvintele",
+    "copied": "Copiat",
+    "copyFailed": "Nu s-a putut copia. Încearcă din nou.",
+    "wordsLabel": "Cele 24 de cuvinte de recuperare",
+    "confirm": {
+      "title": "Verifică-ți cuvintele",
+      "description": "Scrie trei dintre cuvinte ca să arăți că le-ai salvat.",
+      "word": "Cuvântul nr. {{number}}",
+      "wrong": "Cuvântul nu se potrivește. Verifică din nou cuvântul {{number}}.",
+      "back": "Arată din nou cuvintele"
+    },
+    "show": "Arată cuvintele"
+  },
+  "join": {
+    "title": "Deschide arhiva",
+    "description": "Acest bucket conține deja o arhivă Rckeep, făcută cu cuvinte de recuperare ale ei, care pot fi altele decât ale contului tău. Lipește acele 24 de cuvinte ca s-o deschizi.",
+    "label": "Cuvinte de recuperare",
+    "placeholder": "cuvânt1 cuvânt2 cuvânt3 …",
+    "submit": "Deschide arhiva",
+    "invalid": "Acesta nu este un text de recuperare valid. Trebuie să fie cele 24 de cuvinte, despărțite prin spații.",
+    "wrongWords": "Cuvintele de recuperare salvate pe acest Mac nu deschid arhiva din acest bucket. Lipește cuvintele arhivei.",
+    "mismatch": "Cuvintele acestea nu deschid arhiva: ea le păstrează pe cele cu care a fost făcută. Ca să folosești alt bucket, ieși din cont și adaugă unul gol.",
+    "former": "Deschide cu cuvintele pe care acest Mac le avea înainte",
+    "mismatchFormer": "Nici cuvintele pe care acest Mac le avea înainte nu deschid această arhivă. Nimic nu s-a schimbat."
+  },
+  "library": {
+    "list": "Arhive",
+    "empty": {
+      "title": "Nicio arhivă",
+      "description": "Trage aici un fișier sau un folder."
+    },
+    "unreachable": {
+      "title": "Nu mă pot conecta la stocare",
+      "description": "Verifică internetul și setările conexiunii, apoi încearcă din nou."
+    },
+    "failed": {
+      "title": "Arhivele nu au putut fi încărcate",
+      "description": "Ceva nu a mers la citirea listei. Încearcă din nou."
+    },
+    "delete": {
+      "title": "Ștergi „{{name}}”?",
+      "description": "Este eliminată din stocare, de pe toate Mac-urile, și nu mai poate fi recuperată.",
+      "confirm": "Șterge",
+      "working": "Se șterge…",
+      "failed": "„{{name}}” nu a putut fi ștearsă."
+    },
+    "downloadFailed": "„{{name}}” nu a putut fi descărcată.",
+    "dismiss": "Închide mesajul",
+    "dropOverlay": "Lasă aici ca să arhivezi",
+    "columns": {
+      "name": "Nume",
+      "size": "Mărime",
+      "uploaded": "Adăugată",
+      "kind": "Tip"
+    },
+    "sortBy": "Sortează după {{column}}"
+  },
+  "upload": {
+    "titleFile": "Încarcă un fișier",
+    "titleFolder": "Încarcă un folder",
+    "queue": "{{current}} din {{total}}",
+    "nameLabel": "Numele arhivei",
+    "nameRule": "Folosește litere mici, cifre și cratime, fără spații, majuscule sau diacritice. De exemplu: proiecte-vechi-2019.",
+    "checking": "Se verifică numele…",
+    "exists": "Există deja o arhivă numită „{{name}}”. Alege alt nume sau înlocuiește-o.",
+    "taken": "Numele e ocupat de „{{name}}”: un nume și varianta lui .zip contează ca unul singur. Alege altul.",
+    "folder": {
+      "question": "Cum să fie arhivat folderul?",
+      "zip": "Ca zip",
+      "zipHint": "Un singur fișier, salvat ca {{name}}.zip. Are nevoie de spațiu liber pe acest Mac cât timp se face.",
+      "asIs": "Așa cum este",
+      "asIsHint": "Fiecare fișier rămâne la locul lui. Potrivit pentru foldere foarte mari.",
+      "noSpace": "Nu este destul spațiu liber pe acest Mac ca să se facă mai întâi un zip. Folderul poate fi încărcat așa cum este."
+    },
+    "submit": "Încarcă",
+    "replace": "Înlocuiește și încarcă",
+    "skip": "Sari peste",
+    "failed": "Încărcarea nu a putut porni."
+  },
+  "transfer": {
+    "label": "Transferuri",
+    "step": {
+      "queued": "În așteptare",
+      "zipping": "Se face zip-ul",
+      "uploading": "Se încarcă",
+      "verifying": "Se verifică",
+      "downloading": "Se descarcă",
+      "unpacking": "Se dezarhivează",
+      "cancelled": "Anulat",
+      "moving": "Se redenumește…",
+      "replacing": "Se înlocuiește…"
+    },
+    "done": {
+      "upload": "Încărcat și verificat",
+      "download": "Descărcat",
+      "unzip": "Dezarhivat",
+      "rename": "Redenumită",
+      "convert": "Convertită și verificată"
+    },
+    "failed": "Eșuat",
+    "failedWith": "Eșuat: {{error}}",
+    "timeLeft": "{{time}} rămase",
+    "cancel": "Anulează",
+    "unzip": {
+      "title": "Dezarhivezi „{{name}}”?",
+      "description": "Această arhivă este un zip. O dezarhivezi lângă fișierul descărcat?",
+      "confirm": "Dezarhivează",
+      "skip": "Nu acum",
+      "failed": "„{{name}}” nu a putut fi dezarhivată."
+    },
+    "progress": "{{done}} din {{total}}",
+    "clear": "Șterge lista",
+    "convertStep": {
+      "queued": "Conversie în așteptare",
+      "downloading": "Se convertește: se descarcă",
+      "zipping": "Se convertește: se arhivează",
+      "unpacking": "Se convertește: se despachetează",
+      "uploading": "Se convertește: se urcă",
+      "verifying": "Se convertește: se verifică",
+      "moving": "Se convertește",
+      "cancelled": "Anulat"
+    }
+  },
+  "browse": {
+    "loading": "Se încarcă conținutul…",
+    "empty": {
+      "title": "Folder gol",
+      "description": "Nu este nimic în acest folder."
+    }
+  },
+  "preview": {
+    "loading": "Se pregătește {{name}}…",
+    "open": "Deschide cu aplicația implicită",
+    "unsupported": "Acest fișier nu poate fi previzualizat în Rckeep.",
+    "tooLarge": "Fișierul este prea mare pentru previzualizare.",
+    "downloadArchive": "Descarcă toată arhiva",
+    "notFound": "Fișierul nu a fost găsit.",
+    "failed": "Fișierul nu a putut fi pregătit pentru previzualizare.",
+    "truncated": "Se afișează primul 1 MB."
+  },
+  "update": {
+    "to": "Actualizează la {{version}}",
+    "downloading": "Se descarcă… {{percent}}%",
+    "installing": "Se instalează…",
+    "blockedStart": "Se instalează o actualizare; încearcă din nou după ce Rckeep repornește.",
+    "working": "Actualizarea se instalează. Rckeep repornește singur.",
+    "afterTransfers": "Disponibil după ce se termină transferurile",
+    "failed": "Actualizarea a eșuat",
+    "unverified": "Actualizarea nu a putut fi verificată",
+    "retry": "Încearcă actualizarea din nou",
+    "version": "Versiunea {{version}}",
+    "check": "Caută actualizări",
+    "checking": "Se caută…",
+    "upToDate": "Ai cea mai nouă versiune.",
+    "unreachable": "Acum nu se pot căuta actualizări.",
+    "available": "Versiunea {{version}} este disponibilă."
+  },
+  "kind": {
+    "folder": "Folder",
+    "zip": "Arhivă ZIP",
+    "pdf": "Document PDF",
+    "png": "Imagine PNG",
+    "jpeg": "Imagine JPEG",
+    "gif": "Imagine GIF",
+    "webp": "Imagine WebP",
+    "text": "Text",
+    "movie": "Film",
+    "audio": "Audio",
+    "document": "Document",
+    "other": "Fișier {{extension}}"
+  },
+  "date": {
+    "today": "Azi la {{time}}",
+    "yesterday": "Ieri la {{time}}",
+    "other": "{{date}} la {{time}}"
+  },
+  "search": {
+    "placeholder": "Caută",
+    "clear": "Șterge căutarea",
+    "noMatch": "Nicio potrivire pentru „{{query}}”",
+    "noMatchHint": "Verifică ortografia sau încearcă alt nume."
+  },
+  "status": {
+    "archives_one": "{{count}} arhivă, {{size}}",
+    "archives_few": "{{count}} arhive, {{size}}",
+    "archives_other": "{{count}} de arhive, {{size}}",
+    "archivesFiltered_one": "{{shown}} din {{count}} arhivă",
+    "archivesFiltered_few": "{{shown}} din {{count}} arhive",
+    "archivesFiltered_other": "{{shown}} din {{count}} de arhive",
+    "items_one": "{{count}} element",
+    "items_few": "{{count}} elemente",
+    "items_other": "{{count}} de elemente",
+    "itemsFiltered_one": "{{shown}} din {{count}} element",
+    "itemsFiltered_few": "{{shown}} din {{count}} elemente",
+    "itemsFiltered_other": "{{shown}} din {{count}} de elemente"
+  },
+  "menu": {
+    "rename": "Redenumește…",
+    "convertToFolder": "Convertește în folder",
+    "convertToZip": "Convertește în zip"
+  },
+  "rename": {
+    "taken": "Numele există deja.",
+    "failed": "„{{name}}” nu a putut fi redenumită.",
+    "existsNotice": "Există deja o arhivă numită „{{name}}”."
+  },
+  "convert": {
+    "titleFolder": "Convertești „{{name}}” în folder?",
+    "titleZip": "Convertești „{{name}}” în zip?",
+    "description": "Se descarcă pe acest Mac, se transformă, se urcă și se verifică. Arhiva veche rămâne până când cea nouă e verificată. Are nevoie de aproximativ {{size}} liberi.",
+    "confirm": "Convertește",
+    "noSpace": "Nu este destul spațiu liber pe acest Mac.",
+    "exists": "Există deja o arhivă numită „{{name}}”.",
+    "failed": "Conversia nu a putut porni."
+  },
+  "account": {
+    "email": "Email",
+    "sending": "Se trimite…",
+    "backToSignIn": "Înapoi la autentificare",
+    "signIn": {
+      "title": "Autentifică-te în Rckeep",
+      "description": "Un singur email și o parolă pun la punct toate Mac-urile tale. Arhiva rămâne criptată: contul nu vede niciodată ce e în ea.",
+      "submit": "Autentifică-te",
+      "create": "Creează cont",
+      "forgot": "Ai uitat parola?"
+    },
+    "create": {
+      "title": "Creează-ți contul",
+      "description": "Alege o parolă. Îți trimitem apoi un cod pe email, ca să arăți că e al tău.",
+      "submit": "Continuă"
+    },
+    "recover": {
+      "title": "Ai uitat parola?",
+      "description": "Scrie emailul și cele 24 de cuvinte de recuperare ale contului. Îți trimitem apoi un cod pe email, iar tu alegi o parolă nouă.",
+      "submit": "Continuă",
+      "lostToggle": "Nu am cuvintele",
+      "lost": "Fără parolă și fără cele 24 de cuvinte de recuperare contul nu se poate deschide, iar stocările create în el nu se pot deschide nici ele, decât pe un Mac încă configurat. O stocare care are cuvinte proprii se deschide cu ele."
+    },
+    "signInAgain": {
+      "title": "Autentifică-te din nou",
+      "description": "Sesiunea s-a încheiat. Autentifică-te ca acest Mac să rămână sincronizat cu contul tău."
+    },
+    "setPassword": {
+      "title": "Alege o parolă",
+      "description": "Scrie cele 24 de cuvinte de recuperare ale contului. Îți trimitem apoi un cod pe email, iar tu alegi parola."
+    },
+    "password": {
+      "label": "Parolă",
+      "repeat": "Repetă parola",
+      "show": "Arată parola",
+      "hide": "Ascunde parola",
+      "floor": "Folosește cel puțin 14 caractere. O parolă scurtă sau ușor de ghicit din numele tău, din email sau din cuvinte uzuale este refuzată.",
+      "mismatch": "Cele două parole nu sunt la fel.",
+      "generate": "Generează o frază-parolă",
+      "generated": "Noua ta frază-parolă. Se arată doar acum: salveaz-o în managerul tău de parole.",
+      "copy": "Copiază fraza-parolă"
+    },
+    "code": {
+      "title": "Verifică-ți emailul",
+      "description": "Am trimis un cod din opt cifre la {{email}}.",
+      "descriptionRegister": "Dacă înregistrarea e deschisă pentru {{email}}, un cod din opt cifre e pe drum.",
+      "server": "Mesajul numește serverul {{server}}. Nu scrie un cod al cărui mesaj numește alt server.",
+      "label": "Cod",
+      "checking": "Se verifică…",
+      "sending": "Se trimite…",
+      "resent": "Un alt cod e pe drum.",
+      "noMail": "Nu a venit nimic?",
+      "sendAgain": "Trimite din nou",
+      "sendAgainIn": "Trimite din nou în {{time}}",
+      "hasAccount": "O adresă care are deja cont nu primește aici niciun email: întoarce-te și autentifică-te.",
+      "storageKeepsWorking": "Între timp arhiva ta merge mai departe pe acest Mac.",
+      "noResend": "Pentru acest pas nu se mai poate trimite un cod nou. Întoarce-te și începe din nou."
+    },
+    "words": {
+      "title": "Cuvintele de recuperare ale contului",
+      "warning": "Fără aceste 24 de cuvinte nimeni, nici tu, nu poate reseta o parolă uitată sau deschide contul. Se arată doar aici.",
+      "hint": "Scrie-le pe hârtie și salvează-le într-un manager de parole.",
+      "submit": "Creează-mi contul",
+      "label24": "Cele 24 de cuvinte de recuperare",
+      "unknown": "Cuvântul {{number}} nu este unul dintre cuvintele de recuperare. Verifică cum e scris.",
+      "count": "Ai scris {{typed}} din {{expected}} cuvinte. Scrie-le pe toate {{expected}}."
+    },
+    "newPassword": {
+      "title": "Alege o parolă nouă",
+      "titleSet": "Alege o parolă",
+      "description": "Stocările tale rămân cum sunt. Celelalte Mac-uri ale tale sunt rugate să se autentifice din nou.",
+      "submit": "Alege parola nouă",
+      "submitSet": "Alege parola",
+      "googleDisconnected": "Dacă Google era conectat, nu te mai autentifică până îl conectezi din nou în Setări.",
+      "saving": "Se salvează…"
+    },
+    "google": {
+      "continue": "Continuă cu Google",
+      "waitingTitle": "Continuă în browser",
+      "waitingDescription": "Termină autentificarea cu Google în pagina care s-a deschis, apoi întoarce-te aici.",
+      "waiting": "Se așteaptă browserul…",
+      "connect": "Conectează Google",
+      "disconnect": "Deconectează Google",
+      "connectTitle": "Conectează Google",
+      "connectDescription": "Scrie parola, apoi termină în browser. Acel cont Google se va putea autentifica în acest cont.",
+      "disconnectTitle": "Deconectează Google",
+      "disconnectDescription": "Scrie parola. Google nu se va mai autentifica în acest cont.",
+      "errors": {
+        "wrong_credentials": "Parola este greșită. Nu s-a schimbat nimic."
+      }
+    },
+    "approval": {
+      "title": "Aprobă acest Mac",
+      "description": "Google a confirmat cine ești. Deschide acum Rckeep pe un Mac în care ești deja autentificat.",
+      "wordsLabel": "Cele șase cuvinte de scris pe celălalt Mac",
+      "steps": "Pe acel Mac apare o cerere pentru acesta. Scrie acolo aceste șase cuvinte. Nimic din contul tău nu ajunge pe acest Mac până nu o faci.",
+      "timeLeft": "Cererea se încheie în {{time}}.",
+      "useWords": "Folosește cele 24 de cuvinte",
+      "backToSignIn": "Înapoi la autentificare"
+    },
+    "useWords": {
+      "title": "Folosește cele 24 de cuvinte",
+      "description": "Scrie cele 24 de cuvinte de recuperare ale contului. Acest Mac deschide apoi contul fără cod și fără alt Mac.",
+      "submit": "Deschide contul"
+    },
+    "approvalSheet": {
+      "title": "Un Mac nou vrea să se autentifice",
+      "description": "Un Mac nou cere să-ți deschidă contul.",
+      "name": "Își spune „{{name}}”",
+      "nameHidden": "Nu are un nume care poate fi afișat.",
+      "label": "Cele șase cuvinte de pe Mac-ul nou",
+      "placeholder": "cuvânt1 cuvânt2 cuvânt3 …",
+      "approve": "Aprobă",
+      "deny": "Refuză",
+      "later": "Mai târziu",
+      "sent": "Trimis. Se așteaptă ca Mac-ul nou să confirme cuvintele…",
+      "warning": "Scrie doar cuvinte arătate pe un Mac aflat în fața ta, niciodată cuvinte trimise de altcineva.",
+      "mismatch_one": "Cuvintele scrise nu se potrivesc cu cele arătate. A mai rămas o încercare.",
+      "mismatch_few": "Cuvintele scrise nu se potrivesc cu cele arătate. Au mai rămas {{count}} încercări.",
+      "mismatch_other": "Cuvintele scrise nu se potrivesc cu cele arătate. Au mai rămas {{count}} de încercări.",
+      "endedTries": "Cererea s-a încheiat după prea multe încercări greșite.",
+      "approved": "Aprobat. Mac-ul nou îți deschide contul.",
+      "gone": "Cererea nu mai așteaptă.",
+      "ended": "Cererea s-a încheiat: a expirat, a fost refuzată sau s-au scris prea multe cuvinte greșite.",
+      "answered": "Cererea a primit răspuns. Se așteaptă ca Mac-ul nou să-l confirme…",
+      "notYou": "Dacă nu ai fost tu, folosește „Scoate celelalte Mac-uri din cont” din Setări.",
+      "taken": "Mac-ul nou a fost lăsat înăuntru.",
+      "unconfirmed": "Nu s-a putut confirma că a ajuns. Această fereastră arată ce spune serviciul. Poți apăsa din nou Aprobă sau Refuză.",
+      "unread": "Cererea nu mai așteaptă. Ce s-a întâmplat cu ea nu s-a putut citi încă."
+    },
+    "settings": {
+      "signedIn": "Autentificat",
+      "signedInTo": "Autentificat pe {{server}}",
+      "password": "Parolă",
+      "noPassword": "Încă fără parolă: acest cont se deschide cu Google.",
+      "change": "Schimbă parola",
+      "set": "Alege o parolă",
+      "google": "Google",
+      "googleConnected": "Conectat",
+      "googleNot": "Neconectat",
+      "googleNeedsPassword": "Alege mai întâi o parolă",
+      "googleDone": "Google este conectat.",
+      "googleGone": "Google este deconectat.",
+      "others": "Celelalte Mac-uri",
+      "othersDescription": "Încheie sesiunea tuturor celorlalte Mac-uri.",
+      "othersButton": "Scoate celelalte Mac-uri din cont",
+      "othersDone": "Toate celelalte Mac-uri au fost scoase din cont. Un Mac furat știe în continuare cheile și cuvintele pe care le avea: fă o cheie S3 nouă și un cont nou.",
+      "passwordChanged": "Parola a fost schimbată. Celelalte Mac-uri ale tale sunt rugate să se autentifice din nou.",
+      "sessionEndedTitle": "Sesiune încheiată",
+      "sessionEnded": "Sesiunea ta s-a încheiat în altă parte. Arhiva merge din copia acestui Mac până te autentifici din nou.",
+      "signInAgain": "Autentifică-te din nou",
+      "offline": "Serviciul contului nu poate fi contactat. Arhiva merge mai departe; schimbările stocării din cont așteaptă serviciul.",
+      "checkAgain": "Verifică din nou",
+      "googleConnectedNoPassword": "Conectat. Alege întâi o parolă ca să-l poți deconecta.",
+      "signInFirst": "Autentifică-te întâi din nou"
+    },
+    "logOut": {
+      "button": "Ieși din cont",
+      "title": "Ieși din cont?",
+      "description": "Acest Mac uită contul, sesiunea lui și stocările lui. Nu se schimbă nimic în bucketurile tale și pe celelalte Mac-uri.",
+      "offline": "Serviciul contului nu poate fi contactat, așa că sesiunea nu poate fi încheiată acum.",
+      "confirm": "Ieși din cont",
+      "busy": "Se termină întâi transferurile în curs, apoi poți ieși din cont.",
+      "notEnded": "Ai ieșit din cont pe acest Mac, dar serviciul nu a putut fi anunțat. Sesiunea se încheie doar prin „Scoate celelalte Mac-uri din cont” sau prin schimbarea parolei.",
+      "checking": "Se verifică…"
+    },
+    "others": {
+      "title": "Scoți celelalte Mac-uri din cont?",
+      "description": "Toate celelalte Mac-uri sunt rugate să se autentifice din nou. Un Mac aflat în mâinile altcuiva știe în continuare cheile și cuvintele pe care le avea: dacă a fost furat, fă și o cheie S3 nouă și un cont nou.",
+      "confirm": "Scoate-le"
+    },
+    "changePassword": {
+      "title": "Schimbă parola",
+      "description": "Celelalte Mac-uri ale tale sunt rugate să se autentifice din nou; acesta rămâne autentificat.",
+      "current": "Parola actuală",
+      "new": "Parola nouă",
+      "repeat": "Repetă parola nouă",
+      "googleDisconnected": "Google va fi deconectat: conectează-l din nou în Setări după aceea.",
+      "submit": "Schimbă parola",
+      "errors": {
+        "wrong_credentials": "Parola actuală este greșită. Nu s-a schimbat nimic.",
+        "unreachable": "Serviciul contului nu poate fi contactat. Parola nu a fost schimbată.",
+        "no_answer": "Schimbarea a fost trimisă, dar nu a venit niciun răspuns, așa că nu s-a putut confirma. Autentifică-te cu parola nouă."
+      }
+    },
+    "storage": {
+      "errors": {
+        "unreachable": "Nu se poate adăuga o stocare fără serviciul contului, iar acesta nu poate fi contactat acum. Nu s-a schimbat nimic."
+      }
+    },
+    "former": {
+      "errors": {
+        "unreachable": "Pentru asta este nevoie de serviciul contului, iar acesta nu poate fi contactat acum. Nu s-a deschis nimic."
+      }
+    },
+    "notices": {
+      "dismiss": "Ignoră",
+      "saveAgain": "Salvează din nou copia acestui Mac",
+      "old_data": "Serviciul contului a întors date mai vechi decât are acest Mac. Acest Mac își păstrează copia mai nouă.",
+      "conflicting_data": "Serviciul contului a întors alt conținut pentru o versiune pe care acest Mac o are deja. Acest Mac își păstrează copia.",
+      "missing": "Contul nu mai listează această stocare. Acest Mac o folosește în continuare.",
+      "unreadable": "Un element al contului nu a putut fi citit pe acest Mac. Nu s-a schimbat nimic."
+    },
+    "server": {
+      "toggle": "Server propriu",
+      "address": "Adresa serverului",
+      "placeholder": "https://keep.exemplu.com",
+      "use": "Folosește acest server",
+      "useHosted": "Folosește serverul Rckeep",
+      "checking": "Se verifică serverul…",
+      "hosted": "Se folosește serverul Rckeep: {{server}}",
+      "using": "Se folosește serverul tău: {{server}}"
+    },
+    "errors": {
+      "wrong_credentials": "Emailul sau parola sunt greșite.",
+      "invalid_code": "Codul nu merge: poate e greșit, prea vechi sau deja folosit. Trimite altul.",
+      "code_expired": "Pasul acesta s-a încheiat. Începe din nou.",
+      "wrong_words": "Acestea nu sunt cuvintele de recuperare ale contului. Cuvintele unei stocări nu deschid contul.",
+      "invalid_words": "Acestea nu sunt cuvinte de recuperare. Verifică cuvintele și cum sunt scrise.",
+      "words_mismatch": "Cuvintele scrise nu se potrivesc cu cele arătate. Se pot scrie din nou.",
+      "password_too_short": "Prea scurtă: folosește cel puțin 14 caractere.",
+      "password_too_guessable": "Prea ușor de ghicit: evită numele tău, emailul și cuvintele uzuale. O frază-parolă generată e cea mai sigură.",
+      "registration_closed": "Înregistrarea nu este deschisă pentru această adresă.",
+      "address_has_account": "Această adresă are deja un cont care nu este conectat la Google. Autentifică-te cu parola, apoi conectează Google din Setări.",
+      "google_not_configured": "Autentificarea cu Google nu este configurată pe acest server.",
+      "google_cancelled": "Autentificarea cu Google a fost anulată. Nu s-a schimbat nimic.",
+      "google_failed": "Autentificarea cu Google nu a mers. Încearcă din nou.",
+      "google_in_use": "Acest cont Google este deja conectat la alt cont. Nu s-a schimbat nimic.",
+      "approval_ended": "Cererea s-a încheiat: a fost refuzată, a expirat sau s-au scris prea multe cuvinte greșite. Începe din nou sau folosește cele 24 de cuvinte.",
+      "already_answered": "Un alt Mac al tău a răspuns deja la această cerere. Nu s-a schimbat nimic.",
+      "session_ended": "Sesiunea ta s-a încheiat. Autentifică-te din nou.",
+      "upgrade_required": "Această versiune de Rckeep este prea veche pentru serviciul contului. Actualizează Rckeep, apoi încearcă din nou.",
+      "too_many_attempts": "Prea multe încercări. Așteaptă puțin și încearcă din nou.",
+      "too_many_attempts_wait_one": "Prea multe încercări. Încearcă din nou peste {{count}} minut.",
+      "too_many_attempts_wait_few": "Prea multe încercări. Încearcă din nou peste {{count}} minute.",
+      "too_many_attempts_wait_other": "Prea multe încercări. Încearcă din nou peste {{count}} de minute.",
+      "incompatible_server": "Adresa aceasta nu este un serviciu de conturi pe care această versiune de Rckeep îl înțelege.",
+      "other_address": "Serverul acesta e configurat pentru altă adresă. Folosește-o pe aceea sau corectează adresa din configurarea lui.",
+      "invalid_address": "Aceasta nu este o adresă de server validă.",
+      "not_https": "Serverul trebuie să folosească o adresă sigură, care începe cu https.",
+      "invalid_certificate": "Certificatul serverului nu este valid.",
+      "redirect_refused": "Serverul te trimite la altă adresă, pe care Rckeep n-o urmează.",
+      "unreachable": "Serviciul contului nu poate fi contactat. Nu s-a schimbat nimic.",
+      "no_answer": "Cererea a fost trimisă, dar nu a venit niciun răspuns, așa că nu se știe dacă a mers. Verifică, apoi încearcă din nou.",
+      "server_error": "Serviciul contului a avut o problemă. Încearcă mai târziu.",
+      "conflict": "Alt Mac a schimbat asta mai întâi. Se arată valorile actuale.",
+      "busy": "Se termină întâi transferurile în curs, apoi încearcă din nou.",
+      "updating": "Se instalează o actualizare. Încearcă din nou după ce se termină.",
+      "password_needed": "Acest cont nu are încă o parolă. Alege întâi una.",
+      "keychain": "Keychain nu a dat sau nu a păstrat ce îi trebuie lui Rckeep. Permite accesul și încearcă din nou.",
+      "other": "Ceva nu a mers. Încearcă din nou."
+    }
+  }
+}

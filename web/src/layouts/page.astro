@@ -1,0 +1,91 @@
+---
+import EntranceMotion from '@/components/chrome/entrance-motion.astro';
+import SiteFooter from '@/components/chrome/site-footer.astro';
+import SiteHeader from '@/components/chrome/site-header.astro';
+import { t } from '@/i18n/index';
+import { Font } from 'astro:assets';
+import '@/styles/app.css';
+
+/** The shell of every page: the document head, the skip link, the header, the footer and the entrance motion. */
+interface Props {
+    title: string;
+    description: string;
+}
+
+const { title, description } = Astro.props;
+const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
+const ogImageUrl = new URL('/og-image.png', Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="color-scheme" content="light dark" />
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:image" content={ogImageUrl} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
+        <meta name="twitter:image" content={ogImageUrl} />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <Font cssVariable="--font-inter" preload />
+        <Font cssVariable="--font-manrope" preload />
+        <Font cssVariable="--font-source-code-pro" />
+        <script is:inline>
+            // Runs before the first paint: the page follows the visitor's system theme
+            // until they choose one with the switch, which is then kept in local storage.
+            const root = document.documentElement;
+            root.classList.add('js');
+
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                root.classList.add('motion-ready');
+            }
+
+            let theme = null;
+
+            try {
+                theme = localStorage.getItem('theme');
+            } catch {
+                // Storage can be blocked: the system setting decides.
+            }
+
+            const system = matchMedia('(prefers-color-scheme: dark)');
+
+            /** Puts one of the two theme classes on the page. */
+            function show(dark) {
+                root.classList.toggle('dark', dark);
+                root.classList.toggle('light', !dark);
+            }
+
+            show(theme === null ? system.matches : theme === 'dark');
+
+            // macOS switches by itself at sunset: an open page follows until the visitor chooses.
+            if (theme !== null) {
+                root.dataset.chosen = theme;
+            }
+
+            system.addEventListener('change', (event) => {
+                if (!root.dataset.chosen) {
+                    show(event.matches);
+                }
+            });
+        </script>
+    </head>
+    <body>
+        <a class="skip-link" href="#main-content">{t('nav.skip')}</a>
+        <SiteHeader />
+        <main id="main-content"><slot /></main>
+        <SiteFooter />
+        <EntranceMotion />
+    </body>
+</html>

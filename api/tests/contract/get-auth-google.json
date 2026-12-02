@@ -1,0 +1,33 @@
+{
+    "endpoint": "GET /v1/auth/google",
+    "examples": [
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "client_id": "test-client.apps.googleusercontent.com"
+                }
+            }
+        },
+        {
+            "name": "success_when_google_is_not_set_up",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "client_id": null
+                }
+            }
+        }
+    ]
+}

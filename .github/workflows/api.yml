@@ -1,0 +1,280 @@
+name: API
+
+on:
+  # The release workflow runs these checks on a tag before it pushes an image from it.
+  workflow_call:
+  push:
+    paths: ["api/**", ".github/workflows/api.yml"]
+  pull_request:
+    paths: ["api/**", ".github/workflows/api.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    # The suites run on PostgreSQL: the guarantees under test (conditional updates, partial unique
+    # indexes, row locks) are its own. POSTGRES_DB creates `db_test` on boot.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: db
+          POSTGRES_PASSWORD: db
+          POSTGRES_DB: db_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U db"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+      # Catches the mail the server sends, so the contract tests can walk the whole account flow over HTTP.
+      mailpit:
+        image: axllent/mailpit:v1.21
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    # A real environment variable wins over the same key in .env, so these take the place of a
+    # CI-specific env file. The test database's name is pinned by phpunit.xml.
+    env:
+      APP_ENV: testing
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: db
+      DB_PASSWORD: db
+      DB_DATABASE: db_test
+
+    defaults:
+      run:
+        working-directory: api
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pcntl and posix fork the processes of the concurrency tests; sodium seals the wrapped keys; intl spells addresses one way.
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
+        with:
+          php-version: "8.5"
+          tools: composer:v2
+          coverage: none
+          extensions: intl, pcntl, posix, sodium, pdo_pgsql, pgsql
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          # A throwaway server key for this run: the application refuses to start without a valid one, static analysis included.
+          echo "RCKEEP_SERVER_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          php artisan key:generate
+
+      - name: Code style
+        run: vendor/bin/pint --test
+
+      - name: Static analysis
+        run: vendor/bin/phpstan analyse --no-progress
+
+      - name: Tests
+        run: vendor/bin/phpunit --testsuite Unit,Feature --fail-on-skipped
+
+      # The same example files the client is tested against, replayed over HTTP against a server that runs, and the
+      # whole account flow with the mail caught by Mailpit. A skipped test fails the step: a flow that did not run proves nothing.
+      - name: Contract tests over HTTP
+        env:
+          REGISTRATION_OPEN: "true"
+          CACHE_STORE: database
+          RCKEEP_API_URL: http://127.0.0.1:8000
+          RCKEEP_MAIL_API_URL: http://127.0.0.1:8025
+          MAIL_MAILER: smtp
+          MAIL_HOST: 127.0.0.1
+          MAIL_PORT: 1025
+          MAIL_REQUIRE_TLS: "false"
+          # The examples carry the version of the client they were written with (phpunit.xml pins the same).
+          RCKEEP_MIN_CLIENT_VERSION: "0.3.0"
+        run: |
+          php artisan migrate --force
+          # --no-reload: without it the server drops every variable that .env also names, and .env is empty here.
+          php artisan serve --no-reload --host=127.0.0.1 --port=8000 > serve.log 2>&1 &
+          for _ in $(seq 1 30); do curl -fs http://127.0.0.1:8000/v1/health > /dev/null && break; sleep 1; done
+          vendor/bin/phpunit --testsuite ContractHttp --fail-on-skipped
+
+  # What a self-hoster runs, from a clean checkout: the image is built from api/ and started with Docker Compose.
+  compose:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: api
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Only the lines the README names, filled in with secrets made for this run.
+      - name: Write .env
+        run: tests/standin/write-env.sh
+
+      # The test stack must never be able to share a project, network or volume with a real server.
+      # COMPOSE_PROJECT_NAME in the environment would override `name:` in both, so it is unset here.
+      - name: The test stack is its own project
+        run: |
+          unset COMPOSE_PROJECT_NAME
+          test "$(docker compose -f compose.yaml config --format json | jq -r .name)" = rckeep
+          test "$(docker compose -f compose.yaml -f compose.test.yaml config --format json | jq -r .name)" = rckeep-test
+
+      # The test stack: the API outside production, behind TLS from a throwaway CA, with a stand-in for Google and a mail catcher.
+      - name: Start the test stack
+        run: docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait
+        env:
+          COMMIT: ${{ github.sha }}
+          # The examples carry the version of the client they were written with (phpunit.xml pins the same).
+          RCKEEP_MIN_CLIENT_VERSION: "0.3.0"
+
+      - name: Health over TLS, with the deployed commit
+        run: |
+          health="$(curl --fail --silent --show-error --cacert tests/standin/ca/ca.pem https://localhost:8443/v1/health)"
+          echo "$health"
+          test "$(jq -r .commit <<< "$health")" = "$GITHUB_SHA"
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
+        with:
+          php-version: "8.5"
+          tools: composer:v2
+          coverage: none
+          extensions: intl, sodium, pdo_pgsql, pgsql
+
+      - run: composer install --no-interaction --prefer-dist --no-progress --no-scripts
+
+      # The same suite as above, against the composed API and over TLS: only the throwaway CA is trusted. A skipped test fails the step.
+      - name: Contract tests over HTTPS
+        env:
+          RCKEEP_API_URL: https://localhost:8443
+          RCKEEP_MAIL_API_URL: http://127.0.0.1:8025
+        run: php -d openssl.cafile="$PWD/tests/standin/ca/ca.pem" vendor/bin/phpunit --testsuite ContractHttp --fail-on-skipped
+
+      # The stand-in answers for Google: its code names the identity, and the API turns it into a registration grant when the
+      # nonce was made for this very server. One made for another, which is what a relayed code brings, is refused.
+      - name: Google through the stand-in
+        run: |
+          sign_in() {
+            local nonce code
+            nonce="$(php -r '$out = ""; foreach (["ck1/google", $argv[1], "n-1"] as $f) { $out .= pack("N", strlen($f)).$f; }
+              echo rtrim(strtr(base64_encode(hash("sha256", $out, true)), "+/", "-_"), "=");' "$1")"
+            code="standin.$(printf '{"nonce":"%s","sub":"sub-1","email":"someone@gmail.com"}' "$nonce" | basenc --base64url -w0 | tr -d '=')"
+            jq -n --arg code "$code" --arg verifier "$(printf 'v%.0s' $(seq 43))" \
+              '{code: $code, verifier: $verifier, redirect: "http://127.0.0.1:51234/callback", nonce: "n-1", name: "Test Mac"}' |
+              curl --silent --show-error --cacert tests/standin/ca/ca.pem \
+                -H 'User-Agent: Rckeep/9.9.9' -H 'Content-Type: application/json' -H 'Accept: application/json' \
+                https://localhost:8443/v1/auth/google -d @-
+          }
+          sign_in https://evil.example | jq -e '.error == "google_token_invalid"' > /dev/null
+          sign_in https://localhost:8443 | jq -e '.status == "registration" and .email == "someone@gmail.com"' > /dev/null
+
+      - name: Stop the test stack
+        run: docker compose -f compose.yaml -f compose.test.yaml down --volumes
+
+      # compose.yaml alone is the production file: it pins the environment, so the stand-in's address is refused at start.
+      - name: Production refuses the stand-in
+        run: |
+          if GOOGLE_TOKEN_URL=http://google:9000/token MAIL_HOST=mail.invalid MAIL_FROM_ADDRESS=noreply@example.test \
+            docker compose -f compose.yaml up -d --wait --wait-timeout 90; then
+            echo "compose.yaml started with the stand-in as the token endpoint" >&2
+            exit 1
+          fi
+          docker compose -f compose.yaml logs --no-color api | grep -F "GOOGLE_TOKEN_URL must be Google's own in production."
+          docker compose -f compose.yaml down --volumes
+
+      # compose.yaml alone with the documented variables. A mail server is required, so a catcher stands in outside the stack,
+      # reached through the host's address on Docker's own network.
+      - name: Production starts and answers health
+        run: |
+          docker run -d --name mail-catcher -p 11025:1025 \
+            axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+          MAIL_HOST="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
+          export MAIL_HOST MAIL_PORT=11025 MAIL_FROM_ADDRESS=noreply@example.test
+
+          # The catcher offers no TLS, so the server says so and does not start until that is allowed by name.
+          if docker compose -f compose.yaml up -d --build --wait --wait-timeout 90; then
+            echo "the server started with a mail server that offers no TLS" >&2
+            exit 1
+          fi
+          docker compose -f compose.yaml logs --no-color api | grep -F "TLS required"
+
+          export MAIL_REQUIRE_TLS=false
+          docker compose -f compose.yaml up -d --wait
+          curl --fail --silent --show-error http://127.0.0.1:8080/v1/health
+
+          # What makes the root filesystem read-only and the process unprivileged, read from the container itself.
+          api="$(docker compose -f compose.yaml ps --quiet api)"
+          test "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' "$api")" = "true [ALL] [no-new-privileges:true]"
+          test "$(docker inspect --format '{{.Config.User}}' "$api")" = 10001:10001
+          if docker compose -f compose.yaml exec -T api touch /app/not-writable; then
+            echo "the root filesystem is writable" >&2
+            exit 1
+          fi
+          docker compose -f compose.yaml exec -T api touch /app/storage/writable
+
+          # Clients that announce a body and send half of it hold the server's threads for ten seconds at most.
+          stalled=()
+          for _ in $(seq 1 100); do
+            exec {fd}<> /dev/tcp/127.0.0.1/8080
+            printf 'POST /v1/auth/params HTTP/1.1\r\nHost: localhost\r\nUser-Agent: Rckeep/9.9.9\r\nContent-Type: application/json\r\nContent-Length: 9000\r\n\r\n{' >&"$fd"
+            stalled+=("$fd")
+          done
+          sleep 12
+          curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/v1/health
+          for fd in "${stalled[@]}"; do exec {fd}>&-; done
+
+          # Behind a trusted proxy a client is the last forwarded address that is not a proxy, so a made-up address in front
+          # of it changes nothing: one client cannot shake off its limit, and another is not limited with it.
+          TRUSTED_PROXIES=10.77.0.1 docker compose -f compose.yaml up -d --wait
+          ask() {
+            curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST http://127.0.0.1:8080/v1/auth/params \
+              -H 'User-Agent: Rckeep/9.9.9' -H 'Content-Type: application/json' -H 'Accept: application/json' \
+              -H "X-Forwarded-For: $1" -d "{\"email\":\"client$2@example.test\"}"
+          }
+          limited=0
+          for n in $(seq 1 45); do
+            if [ "$(ask "10.0.0.$n, 192.0.2.7" "$n")" = 429 ]; then limited=$((limited + 1)); fi
+          done
+          test "$limited" -gt 0
+          test "$(ask "10.0.0.99, 192.0.2.8" other)" = 200
+
+      # A migration that cannot run must stop the start: the server never answers on a schema it did not make.
+      - name: A conflicting schema is refused
+        run: |
+          docker compose -f compose.yaml down --volumes
+          MAIL_HOST="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
+          export MAIL_HOST MAIL_PORT=11025 MAIL_FROM_ADDRESS=noreply@example.test MAIL_REQUIRE_TLS=false
+          docker compose -f compose.yaml up -d --wait database
+          docker compose -f compose.yaml exec -T database psql --username=rckeep --dbname=rckeep --command='create table accounts (id integer)'
+          if docker compose -f compose.yaml up -d --wait --wait-timeout 90; then
+            echo "the server started on a database its migrations cannot be applied to" >&2
+            exit 1
+          fi
+          if curl --fail --silent --max-time 3 http://127.0.0.1:8080/v1/health; then
+            echo "the server answered on a schema it did not make" >&2
+            exit 1
+          fi
+          docker compose -f compose.yaml logs --no-color api | grep -F "The migrations failed"
+
+      - name: Logs of a failed run
+        if: failure()
+        run: |
+          docker compose -f compose.yaml -f compose.test.yaml logs --no-color --tail 100
+          docker compose -f compose.yaml logs --no-color --tail 100
+
+      - name: Stop what is left
+        if: always()
+        run: |
+          docker compose -f compose.yaml -f compose.test.yaml down --volumes
+          docker compose -f compose.yaml down --volumes
+          docker rm --force mail-catcher

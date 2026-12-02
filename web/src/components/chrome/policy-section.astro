@@ -1,0 +1,70 @@
+---
+import PolicyText from '@/components/chrome/policy-text.astro';
+import type { PolicySection } from '@/i18n/index';
+
+/** One titled band of a policy page, drawn block by block. */
+interface Props {
+    section: PolicySection;
+}
+
+const { section } = Astro.props;
+---
+
+<section class="policy-section">
+    <h2>{section.title}</h2>
+    {
+        section.blocks.map((block) => {
+            switch (block.type) {
+                case 'paragraph':
+                    return (
+                        <p>
+                            <PolicyText text={block.text} />
+                        </p>
+                    );
+                case 'heading':
+                    return <h3>{block.text}</h3>;
+                case 'list':
+                    return (
+                        <ul>
+                            {block.items.map((item) => (
+                                <li>
+                                    <PolicyText text={item} />
+                                </li>
+                            ))}
+                        </ul>
+                    );
+                case 'address':
+                    return (
+                        <address>
+                            {block.lines.map((line) => (
+                                <span>
+                                    <PolicyText text={line} />
+                                </span>
+                            ))}
+                        </address>
+                    );
+                case 'table':
+                    return (
+                        <table>
+                            <thead>
+                                <tr>
+                                    {block.head.map((cell) => (
+                                        <th scope="col">{cell}</th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {block.rows.map((row) => (
+                                    <tr>
+                                        {row.map((cell) => (
+                                            <td>{cell}</td>
+                                        ))}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    );
+            }
+        })
+    }
+</section>

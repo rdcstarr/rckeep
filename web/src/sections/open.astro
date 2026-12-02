@@ -1,0 +1,27 @@
+---
+import { repository } from '@/config';
+import { t, tList } from '@/i18n/index';
+
+/** The licence, the format that opens without Rckeep, and what a Mac and a storage need to run it. */
+---
+
+<section id="open-source" class="section open" data-motion-group="lift">
+    <div class="shell open__grid">
+        <div>
+            <div class="section-heading">
+                <h2 data-enter="lift">{t('open.title')}</h2>
+            </div>
+            <div class="open__copy" data-enter="lift">
+                <p>{t('open.licence')}</p>
+                <p>{t('open.rclone')}</p>
+                <a href={repository.source}>{t('open.source')}</a>
+            </div>
+        </div>
+        <div class="open__requirements" data-enter="lift">
+            <h3>{t('open.requirements')}</h3>
+            <ul role="list">
+                {tList('open.requirementsList').map((item) => <li>{item}</li>)}
+            </ul>
+        </div>
+    </div>
+</section>
