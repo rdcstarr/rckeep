@@ -42,7 +42,11 @@ class AppServiceProvider extends ServiceProvider
         }
 
         GoogleIdentity::guardTokenUrl($this->app->environment('production'), (string) config('services.google.token_url'));
-        GitHubIdentity::guardUrls($this->app->environment('production'), (string) config('services.github.token_url'), (string) config('services.github.api_url'));
+        // A deploy puts this code in place before it caches the configuration again, and the one cached by a version without
+        // GitHub has no entry for it: GitHub is then not offered, rather than every request refused until the cache is written.
+        if (config()->has('services.github')) {
+            GitHubIdentity::guardUrls($this->app->environment('production'), (string) config('services.github.token_url'), (string) config('services.github.api_url'));
+        }
     }
 
     /**

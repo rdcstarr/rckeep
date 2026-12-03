@@ -436,6 +436,21 @@ class GitHubSignInTest extends TestCase
         }
     }
 
+    public function test_a_configuration_cached_before_github_still_boots_in_production_and_offers_no_github(): void
+    {
+        $this->app['env'] = 'production';
+        $services = config('services');
+        unset($services['github']);
+        $services['google']['token_url'] = 'https://oauth2.googleapis.com/token';
+        config(['mail.default' => 'smtp', 'services' => $services]);
+
+        (new AppServiceProvider($this->app))->boot();
+
+        $this->app['env'] = 'testing';
+        $this->api('GET', 'auth/github')->assertOk()->assertExactJson(['client_id' => null]);
+        $this->api('POST', 'auth/github', $this->githubBody())->assertStatus(404)->assertExactJson(['error' => 'github_not_configured']);
+    }
+
     public function test_githubs_own_endpoints_are_accepted_in_production_and_any_in_other_environments(): void
     {
         $this->app['env'] = 'production';
