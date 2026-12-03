@@ -16,6 +16,9 @@ export interface ConnectionInput {
   secretKey: string;
 }
 
+/** One of the two legal pages of rckeep.com that the app links. */
+export type LegalPage = "terms" | "privacy";
+
 /** The saved connection without its secret, for pre-filling settings. */
 export interface SavedConnection {
   address: string;
@@ -170,6 +173,8 @@ export const api = {
   startConvert: (name: string) => invoke<string>("start_convert", { name }),
   /** Cancels a queued or running transfer. */
   cancelTransfer: (id: string) => invoke<void>("cancel_transfer", { id }),
+  /** Opens the Terms of Use or the Privacy Policy of rckeep.com in the browser; it works before sign-in. */
+  openLegalPage: (page: LegalPage) => invoke<void>("open_legal_page", { page }),
 };
 
 /** One entry inside a folder or zip archive, one level at a time. */

@@ -83,13 +83,14 @@ test("the server is named when the account is not on the hosted one, and a long 
 });
 
 test("every combination of the account's state shows exactly the rows it should", async () => {
-  const flags = ["hasPassword", "googleConnected", "signInAgain", "offline", "upgradeRequired"] as const;
+  const flags = ["hasPassword", "googleConnected", "githubConnected", "signInAgain", "offline", "upgradeRequired"] as const;
   const googleAvailable: AccountState["googleAvailable"][] = [true, false, null];
+  const githubAvailable: AccountState["githubAvailable"][] = [true, false];
   mockBackend({ saved_connection: () => ({ address: "https://s3.example.com", bucket: BUCKET, accessKeyId: "GK1" }) });
 
   for (let bits = 0; bits < 1 << flags.length; bits++) {
-    for (const google of googleAvailable) {
-      const state = signedIn({ googleAvailable: google });
+    for (const [google, github] of googleAvailable.flatMap((g) => githubAvailable.map((h) => [g, h] as const))) {
+      const state = signedIn({ googleAvailable: google, githubAvailable: github });
       flags.forEach((flag, index) => ((state[flag] as boolean) = Boolean(bits & (1 << index))));
       const { unmount } = render(
         <Settings
@@ -115,6 +116,8 @@ test("every combination of the account's state shows exactly the rows it should"
       expect(has("Check again"), label).toBe(state.offline);
       expect(has("Connect Google"), label).toBe(Boolean(google) && !state.googleConnected);
       expect(has("Disconnect Google"), label).toBe(state.googleConnected);
+      expect(has("Connect GitHub"), label).toBe(Boolean(github) && !state.githubConnected);
+      expect(has("Disconnect GitHub"), label).toBe(state.githubConnected);
       expect(within(dialog).queryByText(/too old for the account service/) !== null, label).toBe(state.upgradeRequired);
       unmount();
     }
@@ -125,7 +128,7 @@ test("without a password the account says so, offers Set a password, and Disconn
   const calls = launch(signedIn({ hasPassword: false, googleAvailable: true, googleConnected: true }));
   const dialog = await openSettings();
 
-  expect(within(dialog).getByText("No password yet: this account opens with Google.")).toBeTruthy();
+  expect(within(dialog).getByText("No password yet: this account opens with Google or GitHub.")).toBeTruthy();
   expect(within(dialog).getByText("Connected. Set a password first to disconnect it.")).toBeTruthy();
   expect(within(dialog).getByRole("button", { name: "Set a password" })).toBeTruthy();
   const disconnect = within(dialog).getByRole("button", { name: "Disconnect Google" });
@@ -133,7 +136,7 @@ test("without a password the account says so, offers Set a password, and Disconn
   fireEvent.click(disconnect);
 
   await onlySettings();
-  expect(calls.some((call) => call.command === "account_google_disconnect")).toBe(false);
+  expect(calls.some((call) => call.command === "account_oauth_disconnect")).toBe(false);
 });
 
 test("Set a password opens Sign in over the library with the account's address, the 24 words, the code, then the password", async () => {
@@ -176,7 +179,7 @@ test("Change password: the current password and a new one, then a note that the 
   const dialog = await openSettings();
   fireEvent.click(within(dialog).getByRole("button", { name: "Change password" }));
   const change = await innerDialog();
-  expect(within(change).queryByText(/Google will be disconnected/)).toBeNull();
+  expect(within(change).queryByText(/will be disconnected/)).toBeNull();
 
   type(change, "Current password", "old password here");
   type(change, "New password", "maple river candy forest anchor ocean");
@@ -191,14 +194,21 @@ test("Change password: the current password and a new one, then a note that the 
   await onlySettings();
 });
 
-test("Change password says before the change that Google will be disconnected, when it is connected", async () => {
-  launch(signedIn({ googleConnected: true }));
-  const dialog = await openSettings();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Change password" }));
-  const change = await innerDialog();
+test.each([{ googleConnected: true }, { githubConnected: true }])(
+  "Change password says before the change that the connected accounts will be disconnected, when one is connected: %o",
+  async (connected) => {
+    launch(signedIn(connected));
+    const dialog = await openSettings();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change password" }));
+    const change = await innerDialog();
 
-  expect(within(change).getByText("Google will be disconnected: connect it again in Settings afterwards.")).toBeTruthy();
-});
+    expect(
+      within(change).getByText(
+        "Connected Google and GitHub accounts will be disconnected: connect them again in Settings afterwards.",
+      ),
+    ).toBeTruthy();
+  },
+);
 
 test("Change password with the wrong current password says so and changes nothing", async () => {
   launch(signedIn(), {
@@ -298,7 +308,7 @@ test("Connect Google asks for the password, waits for the browser, and the accou
   let finish: (state: AccountState) => void = () => {};
   const calls = launch(account, {
     account_state: () => account,
-    account_google_connect: () => new Promise((resolve) => (finish = resolve)),
+    account_oauth_connect: () => new Promise((resolve) => (finish = resolve)),
   });
   const dialog = await openSettings();
   fireEvent.click(within(dialog).getByRole("button", { name: "Connect Google" }));
@@ -308,7 +318,8 @@ test("Connect Google asks for the password, waits for the browser, and the accou
   fireEvent.click(within(ask).getByRole("button", { name: "Connect Google" }));
 
   expect(await within(ask).findByText("Waiting for the browser…")).toBeTruthy();
-  expect(calls.find((call) => call.command === "account_google_connect")?.args).toEqual({
+  expect(calls.find((call) => call.command === "account_oauth_connect")?.args).toEqual({
+    provider: "google",
     password: "my password here",
   });
   account = { ...account, googleConnected: true };
@@ -322,7 +333,7 @@ test("Connect Google asks for the password, waits for the browser, and the accou
 test("closing the Connect Google dialog while the browser is open cancels the wait, and its late answer changes nothing", async () => {
   let answer: (state: AccountState) => void = () => {};
   const calls = launch(signedIn({ googleAvailable: true }), {
-    account_google_connect: () => new Promise((resolve) => (answer = resolve)),
+    account_oauth_connect: () => new Promise((resolve) => (answer = resolve)),
     account_cancel: () => null,
   });
   const dialog = await openSettings();
@@ -341,12 +352,12 @@ test("closing the Connect Google dialog while the browser is open cancels the wa
 });
 
 test.each([
-  ["google_in_use", "This Google account is already connected to another account. Nothing changed."],
+  ["oauth_in_use", "This Google account is already connected to another account. Nothing changed."],
   ["wrong_credentials", "The password is wrong. Nothing changed."],
-  ["google_cancelled", "Google sign-in was cancelled. Nothing changed."],
+  ["oauth_cancelled", "Google sign-in was cancelled. Nothing changed."],
 ] as const)("Connect Google refused with %s says so and changes nothing", async (code, sentence) => {
   launch(signedIn({ googleAvailable: true }), {
-    account_google_connect: () => {
+    account_oauth_connect: () => {
       throw { code };
     },
   });
@@ -365,7 +376,7 @@ test("Disconnect Google asks for the password and then the row says Not connecte
   let account = signedIn({ googleAvailable: true, googleConnected: true });
   const calls = launch(account, {
     account_state: () => account,
-    account_google_disconnect: () => (account = { ...account, googleConnected: false }),
+    account_oauth_disconnect: () => (account = { ...account, googleConnected: false }),
   });
   const dialog = await openSettings();
   fireEvent.click(within(dialog).getByRole("button", { name: "Disconnect Google" }));
@@ -375,7 +386,108 @@ test("Disconnect Google asks for the password and then the row says Not connecte
   fireEvent.click(within(ask).getByRole("button", { name: "Disconnect Google" }));
 
   expect(await screen.findByText("Google is disconnected.")).toBeTruthy();
-  expect(calls.find((call) => call.command === "account_google_disconnect")?.args).toEqual({
+  expect(calls.find((call) => call.command === "account_oauth_disconnect")?.args).toEqual({
+    provider: "google",
+    password: "my password here",
+  });
+  expect(within(screen.getByRole("dialog")).getByText("Not connected")).toBeTruthy();
+});
+
+test("the GitHub row sits directly below Google's, with its own words, and is not there when the service has no GitHub", async () => {
+  launch(signedIn({ googleAvailable: true, githubAvailable: true }));
+  const dialog = await openSettings();
+
+  const connect = within(dialog).getByRole("button", { name: "Connect GitHub" });
+  expect(within(dialog).getByRole("button", { name: "Connect Google" })).toBeTruthy();
+  expect(connect.querySelector("svg[aria-hidden] path")?.getAttribute("fill")).toBe("currentColor");
+  const rows = within(dialog)
+    .getAllByRole("button")
+    .map((button) => button.textContent);
+  expect(rows.indexOf("Connect GitHub")).toBe(rows.indexOf("Connect Google") + 1);
+  expect(within(dialog).getAllByText("Not connected")).toHaveLength(2);
+});
+
+test("a GitHub account stays on the page while it is connected, even when the service no longer has GitHub", async () => {
+  launch(signedIn({ githubAvailable: false, githubConnected: true }));
+  const dialog = await openSettings();
+
+  expect(within(dialog).getByRole("button", { name: "Disconnect GitHub" })).toBeTruthy();
+  expect(within(dialog).queryByRole("button", { name: "Connect Google" })).toBeNull();
+});
+
+test("without a password the account says so and Disconnect GitHub waits for one", async () => {
+  launch(signedIn({ hasPassword: false, githubAvailable: true, githubConnected: true }));
+  const dialog = await openSettings();
+
+  expect(within(dialog).getByText("Connected. Set a password first to disconnect it.")).toBeTruthy();
+  const disconnect = within(dialog).getByRole("button", { name: "Disconnect GitHub" });
+  expect(disconnect.getAttribute("aria-disabled")).toBe("true");
+});
+
+test("Connect GitHub asks for the password, names GitHub to the command, and the account then shows Connected", async () => {
+  let account = signedIn({ googleAvailable: true, githubAvailable: true });
+  let finish: (state: AccountState) => void = () => {};
+  const calls = launch(account, {
+    account_state: () => account,
+    account_oauth_connect: () => new Promise((resolve) => (finish = resolve)),
+  });
+  const dialog = await openSettings();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect GitHub" }));
+  const ask = await innerDialog();
+
+  type(ask, "Current password", "my password here");
+  fireEvent.click(within(ask).getByRole("button", { name: "Connect GitHub" }));
+
+  expect(await within(ask).findByText("Waiting for the browser…")).toBeTruthy();
+  expect(calls.find((call) => call.command === "account_oauth_connect")?.args).toEqual({
+    provider: "github",
+    password: "my password here",
+  });
+  account = { ...account, githubConnected: true };
+  await act(async () => finish(account));
+
+  expect(await screen.findByText("GitHub is connected.")).toBeTruthy();
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Disconnect GitHub" })).toBeTruthy();
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Connect Google" })).toBeTruthy();
+});
+
+test.each([
+  ["oauth_in_use", "This GitHub account is already connected to another account. Nothing changed."],
+  ["github_no_email", "This GitHub account has no verified primary email address. Verify one on GitHub, then try again."],
+  ["oauth_failed", "GitHub sign-in did not work. Try again."],
+] as const)("Connect GitHub refused with %s says so, in GitHub's name, and changes nothing", async (code, sentence) => {
+  launch(signedIn({ githubAvailable: true }), {
+    account_oauth_connect: () => {
+      throw { code };
+    },
+  });
+  const dialog = await openSettings();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Connect GitHub" }));
+  const ask = await innerDialog();
+  type(ask, "Current password", "my password here");
+
+  fireEvent.click(within(ask).getByRole("button", { name: "Connect GitHub" }));
+
+  expect(await within(ask).findByText(sentence)).toBeTruthy();
+  expect(within(dialog).queryByText("GitHub is connected.")).toBeNull();
+});
+
+test("Disconnect GitHub asks for the password and then the row says Not connected", async () => {
+  let account = signedIn({ githubAvailable: true, githubConnected: true });
+  const calls = launch(account, {
+    account_state: () => account,
+    account_oauth_disconnect: () => (account = { ...account, githubConnected: false }),
+  });
+  const dialog = await openSettings();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitHub" }));
+  const ask = await innerDialog();
+
+  type(ask, "Current password", "my password here");
+  fireEvent.click(within(ask).getByRole("button", { name: "Disconnect GitHub" }));
+
+  expect(await screen.findByText("GitHub is disconnected.")).toBeTruthy();
+  expect(calls.find((call) => call.command === "account_oauth_disconnect")?.args).toEqual({
+    provider: "github",
     password: "my password here",
   });
   expect(within(screen.getByRole("dialog")).getByText("Not connected")).toBeTruthy();
@@ -599,7 +711,7 @@ test("only the keys can be edited, saving is an explicit press, and the app says
   expect((within(dialog).getByLabelText("S3 address") as HTMLInputElement).readOnly).toBe(true);
   expect((within(dialog).getByLabelText("Bucket") as HTMLInputElement).readOnly).toBe(true);
   expect((within(dialog).getByLabelText("Access Key ID") as HTMLInputElement).readOnly).toBe(false);
-  expect(within(dialog).getByText("An account keeps one storage, so its address and bucket cannot change.")).toBeTruthy();
+  expect(within(dialog).getByText(/^An account keeps one storage, so its address and bucket cannot change\./)).toBeTruthy();
 
   type(dialog, "Secret Key", "new-secret");
   expect(

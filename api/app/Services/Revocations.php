@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Code;
 use App\Models\GoogleChallenge;
 use App\Models\Grant;
+use App\Support\Provider;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -29,7 +30,7 @@ class Revocations
     }
 
     /**
-     * Ends every session but one, and the Google challenges a session could have approved.
+     * Ends every session but one, and the challenges a session could have approved.
      *
      * @param  Account  $account  Whose sessions end
      * @param  int  $session  The session that stays
@@ -38,7 +39,7 @@ class Revocations
     {
         $account->tokens()->whereKeyNot($session)->delete();
 
-        $this->endGoogle($account);
+        $this->endChallenges($account);
     }
 
     /**
@@ -51,17 +52,24 @@ class Revocations
         Code::query()->where('account_id', $account->id)->orWhere('email', $account->email)->delete();
         Grant::query()->where('account_id', $account->id)->orWhere('email', $account->email)->delete();
 
-        $this->endGoogle($account);
+        $this->endChallenges($account);
     }
 
     /**
-     * Ends the Google challenges and approvals of an account, as when Google is disconnected.
+     * Ends the challenges and approvals of an account: those of one provider, as when it is disconnected, or all of them.
      *
-     * @param  Account  $account  Whose Google attempts end
+     * @param  Account  $account  Whose attempts end
+     * @param  Provider|null  $provider  The provider whose challenges end; null for every provider's
      */
-    public function endGoogle(Account $account): void
+    public function endChallenges(Account $account, ?Provider $provider = null): void
     {
-        GoogleChallenge::query()->where('account_id', $account->id)->delete();
+        $challenges = GoogleChallenge::query()->where('account_id', $account->id);
+
+        if ($provider !== null) {
+            $challenges->whereNotNull($provider->column());
+        }
+
+        $challenges->delete();
     }
 
     /**

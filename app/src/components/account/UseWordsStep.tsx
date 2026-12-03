@@ -15,7 +15,7 @@ interface Props {
   onEnded: (error: AccountError) => void;
 }
 
-/** After Google: the account's 24 words typed in place of an approval on another Mac. */
+/** After a browser sign-in: the account's 24 words typed in place of an approval on another Mac. */
 export default function UseWordsStep({ onStep, onBack, onEnded }: Props) {
   const { t } = useTranslation();
   const [words, setWords] = useState("");
@@ -33,7 +33,7 @@ export default function UseWordsStep({ onStep, onBack, onEnded }: Props) {
     setBusy(true);
     setProblem(null);
     try {
-      onStep(await accountApi.googleUseWords(words));
+      onStep(await accountApi.oauthUseWords(words));
     } catch (failure) {
       const error = toAccountError(failure);
       // The flow is over in the Mac for these: Sign in shows why.

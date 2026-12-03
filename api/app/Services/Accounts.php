@@ -60,17 +60,20 @@ class Accounts
                     throw new ApiException(403, 'registration_closed');
                 }
 
-                $google = $grant->google_sub !== null;
+                $provider = $grant->google_sub !== null || $grant->github_id !== null;
 
-                if ($google === isset($data['auth_key'])) {
+                if ($provider === isset($data['auth_key'])) {
                     throw new ApiException(422, 'validation_failed');
                 }
 
-                $account = new Account(['id' => $data['account_id'], 'nonce' => Secret::make(), 'email' => $grant->email, 'google_sub' => $grant->google_sub]);
+                $account = new Account([
+                    'id' => $data['account_id'], 'nonce' => Secret::make(), 'email' => $grant->email,
+                    'google_sub' => $grant->google_sub, 'github_id' => $grant->github_id,
+                ]);
                 $account->recovery_verifier = $this->verifiers->make('recovery', $account->binding(), $data['rec_auth']);
                 $account->recovery_slot = $this->seal($account, 'recovery', $data['recovery_slot']);
 
-                if (! $google) {
+                if (! $provider) {
                     $this->fillPassword($account, $data);
                 }
 
@@ -96,7 +99,7 @@ class Accounts
     }
 
     /**
-     * Replaces the password of a locked account, disconnects Google and ends every session and open attempt, in the caller's transaction.
+     * Replaces the password of a locked account, disconnects Google and GitHub and ends every session and open attempt, in the caller's transaction.
      *
      * @param  Account  $account  The account, locked by the caller
      * @param  array<string, mixed>  $data  The validated request: kdf, auth_key, password_slot and the Mac's name
@@ -107,6 +110,7 @@ class Accounts
         // Whoever connected an identity knew the password that is being replaced. Where there was none, the identity is the owner's.
         if ($account->hasPassword()) {
             $account->google_sub = null;
+            $account->github_id = null;
         }
 
         $this->fillPassword($account, $data);

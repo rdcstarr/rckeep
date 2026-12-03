@@ -29,7 +29,7 @@ class Grants
      * Makes a grant and returns the secret the Mac holds; only keyed hashes of it are stored.
      *
      * @param  string  $kind  REGISTER or RESET
-     * @param  array<string, string|null>  $holds  What the grant holds server-side: email, google_sub or account_id
+     * @param  array<string, string|null>  $holds  What the grant holds server-side: email, google_sub, github_id or account_id
      * @return string The secret for the Mac
      */
     public function issue(string $kind, array $holds): string
@@ -141,7 +141,7 @@ class Grants
     /**
      * Makes the seal of a grant's fields.
      *
-     * @param  array<string, mixed>  $fields  kind, secret_hash, expires_at and whichever of account_id, email and google_sub it holds
+     * @param  array<string, mixed>  $fields  kind, secret_hash, expires_at and whichever of account_id, email, google_sub and github_id it holds
      * @return string The keyed hash
      */
     private function seal(array $fields): string
@@ -151,6 +151,13 @@ class Grants
         // The account's row as it stands, not its id alone, which another account registered in its place would have.
         $account = isset($fields['account_id']) ? Account::query()->whereKey($fields['account_id'])->first()?->binding() : null;
 
-        return $this->server->macOf('grant-seal', [$fields['kind'], $fields['secret_hash'], $fields['account_id'] ?? null, $account, $fields['google_sub'] ?? null, $fields['email'] ?? null, $expires]);
+        $sealed = [$fields['kind'], $fields['secret_hash'], $fields['account_id'] ?? null, $account, $fields['google_sub'] ?? null, $fields['email'] ?? null, $expires];
+
+        // Added only when set, so a grant for a Google identity is sealed as it always was.
+        if (isset($fields['github_id'])) {
+            $sealed[] = $fields['github_id'];
+        }
+
+        return $this->server->macOf('grant-seal', $sealed);
     }
 }

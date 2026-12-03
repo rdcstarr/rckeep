@@ -1,4 +1,4 @@
-//! The one flow under way (register, sign in, recover or Google): held in memory only and wiped when it ends or is cancelled.
+//! The one flow under way (register, sign in, recover or a browser sign-in): held in memory only and wiped when it ends or is cancelled.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -8,6 +8,7 @@ use zeroize::Zeroizing;
 
 use super::client::Client;
 use super::flows::{NewAccount, PendingLogin, PendingRecovery, RecoveredAccount};
+use super::provider::Provider;
 use super::wire::{Challenge, ChallengeSecret, Grant, Handle};
 
 /// A mailed code is awaited to create an account.
@@ -16,12 +17,12 @@ pub struct RegisterCode {
     pub client: Client,
     /// The address the code went to.
     pub email: String,
-    /// The password the account will open with, or none for an account made with Google.
+    /// The password the account will open with, or none for an account made with a browser sign-in.
     pub password: Option<Zeroizing<String>>,
     /// What the code is asked against.
     pub handle: Handle,
-    /// Whether the handle came from Google, so the account joins that identity.
-    pub from_google: bool,
+    /// The provider whose sign-in the handle came from, so the account joins that identity; none for a password sign-up.
+    pub provider: Option<Provider>,
 }
 
 /// The account is made and its words are shown; three of them are awaited before it is created.
@@ -38,8 +39,8 @@ pub struct RegisterWords {
     pub words: Zeroizing<Vec<String>>,
     /// Whether the account opens with a password too.
     pub has_password: bool,
-    /// Whether the account joins the Google identity that made the grant.
-    pub from_google: bool,
+    /// The provider whose identity made the grant, which the account joins; none for a password sign-up.
+    pub provider: Option<Provider>,
 }
 
 /// A mailed code is awaited to sign in.
@@ -78,8 +79,10 @@ pub struct RecoverPassword {
     pub recovered: RecoveredAccount,
 }
 
-/// A Google sign-in waits for a signed-in Mac to approve it, or for the 24 words.
-pub struct GoogleWaiting {
+/// A browser sign-in waits for a signed-in Mac to approve it, or for the 24 words.
+pub struct OAuthWaiting {
+    /// The provider that was signed in with.
+    pub provider: Provider,
     /// The service asked.
     pub client: Client,
     /// The sign-in attempt.
@@ -96,15 +99,17 @@ pub struct GoogleWaiting {
     pub gone_meanwhile: bool,
 }
 
-impl GoogleWaiting {
-    /// A wait whose background task is told through `stop` when the flow ends.
+impl OAuthWaiting {
+    /// A wait for `provider`'s sign-in whose background task is told through `stop` when the flow ends.
     pub fn new(
+        provider: Provider,
         client: Client,
         challenge: Challenge,
         secret: ChallengeSecret,
         stop: Arc<AtomicBool>,
     ) -> Self {
         Self {
+            provider,
             client,
             challenge,
             secret,
@@ -121,7 +126,7 @@ impl GoogleWaiting {
     }
 }
 
-impl Drop for GoogleWaiting {
+impl Drop for OAuthWaiting {
     /// Tells the background wait to stop; a request it has out is not cut short.
     fn drop(&mut self) {
         if let Some(stop) = self.stop.take() {
@@ -144,8 +149,8 @@ pub enum Flow {
     RecoverCode(Box<RecoverCode>),
     /// The new password is awaited.
     RecoverPassword(Box<RecoverPassword>),
-    /// A Google sign-in awaits approval.
-    GoogleWaiting(Box<GoogleWaiting>),
+    /// A browser sign-in awaits approval.
+    OAuthWaiting(Box<OAuthWaiting>),
 }
 
 /// What the session holds under one lock.
@@ -237,11 +242,11 @@ impl Session {
         }
     }
 
-    /// Changes the Google wait that is held, when it is the one of `ticket` (or any, with none), and returns what the change says.
+    /// Changes the browser sign-in wait that is held, when it is the one of `ticket` (or any, with none), and returns what the change says.
     pub fn update_waiting<T>(
         &self,
         ticket: Option<u64>,
-        change: impl FnOnce(&mut GoogleWaiting) -> T,
+        change: impl FnOnce(&mut OAuthWaiting) -> T,
     ) -> Option<(u64, T)> {
         let mut slot = self.slot.lock().expect("never held across a panic");
         let generation = slot.generation;
@@ -249,7 +254,7 @@ impl Session {
             return None;
         }
         match slot.flow.as_mut() {
-            Some(Flow::GoogleWaiting(waiting)) => Some((generation, change(waiting))),
+            Some(Flow::OAuthWaiting(waiting)) => Some((generation, change(waiting))),
             _ => None,
         }
     }

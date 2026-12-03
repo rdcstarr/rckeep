@@ -23,7 +23,7 @@ function backend() {
   return mockBackend({
     check_name: (args) => {
       const name = String(args.name);
-      const valid = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name);
+      const valid = /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+)?$/.test(name);
       if (name === "taken") return { valid, exists: true, takenBy: args.zip ? "taken.zip" : "taken", replaceable: true };
       if (name === "poze") return { valid, exists: true, takenBy: "poze.zip", replaceable: false };
       return { ...FREE, valid };
@@ -47,7 +47,7 @@ test("proposes the name and uploads under it", async () => {
   const onDone = vi.fn();
   render(<UploadDialog item={FILE} position={ONE} onDone={onDone} />);
 
-  expect(((await screen.findByLabelText("Archive name")) as HTMLInputElement).value).toBe("raport");
+  expect(((await screen.findByLabelText("Name")) as HTMLInputElement).value).toBe("raport");
   const upload = screen.getByRole("button", { name: "Upload" }) as HTMLButtonElement;
   await waitFor(() => expect(upload.disabled).toBe(false));
   fireEvent.click(upload);
@@ -78,7 +78,7 @@ test("a name with a capital or a space shows the rule and cannot be uploaded", a
   backend();
   render(<UploadDialog item={FILE} position={ONE} onDone={() => {}} />);
 
-  fireEvent.change(await screen.findByLabelText("Archive name"), { target: { value: "Raport Final" } });
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Raport Final" } });
 
   expect(await screen.findByText(/Use lowercase letters, digits and hyphens/)).toBeTruthy();
   expect((screen.getByRole("button", { name: "Upload" }) as HTMLButtonElement).disabled).toBe(true);
@@ -114,7 +114,7 @@ test("without free space the zip is not offered and the folder goes up as it is"
 test("an existing name asks to replace or rename, and replaces only on the explicit button", async () => {
   const calls = backend();
   render(<UploadDialog item={FILE} position={ONE} onDone={() => {}} />);
-  fireEvent.change(await screen.findByLabelText("Archive name"), { target: { value: "taken" } });
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "taken" } });
 
   expect(await screen.findByText(/already exists\. Choose another name, or replace it\./)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Upload" })).toBeNull();
@@ -128,7 +128,7 @@ test("an existing name asks to replace or rename, and replaces only on the expli
 test("a name only its twin has says which archive has it, offers no replace and never sends one", async () => {
   const calls = backend();
   render(<UploadDialog item={FILE} position={ONE} onDone={() => {}} />);
-  const input = await screen.findByLabelText("Archive name");
+  const input = await screen.findByLabelText("Name");
   fireEvent.change(input, { target: { value: "poze" } });
 
   expect(await screen.findByText("The name is taken by “poze.zip”: a name and its .zip count as one. Choose another one.")).toBeTruthy();
@@ -170,7 +170,7 @@ test("while the new mode is being asked about, the old answer cannot start an up
 test("editing an existing name to a free one goes back to a plain upload", async () => {
   const calls = backend();
   render(<UploadDialog item={FILE} position={ONE} onDone={() => {}} />);
-  const input = await screen.findByLabelText("Archive name");
+  const input = await screen.findByLabelText("Name");
   fireEvent.change(input, { target: { value: "taken" } });
   await screen.findByRole("button", { name: "Replace and upload" });
 
@@ -194,11 +194,30 @@ test("Skip leaves without uploading", async () => {
   expect(sentRequest(calls)).toBeUndefined();
 });
 
+test("a file keeps its extension beside the field, out of reach, and uploads under the edited name with it", async () => {
+  const calls = backend();
+  const onDone = vi.fn();
+  render(<UploadDialog item={{ ...FILE, proposedName: "raport.pdf" }} position={ONE} onDone={onDone} />);
+
+  const input = (await screen.findByLabelText("Name")) as HTMLInputElement;
+  expect(input.value).toBe("raport");
+  expect((input.closest("label") as HTMLElement).parentElement?.textContent).toContain(".pdf");
+
+  fireEvent.change(input, { target: { value: "raport-final" } });
+  const upload = screen.getByRole("button", { name: "Upload" }) as HTMLButtonElement;
+  await waitFor(() => expect(upload.disabled).toBe(false));
+  fireEvent.click(upload);
+
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(checks(calls)).toContainEqual(["raport-final.pdf", false]);
+  expect(sentRequest(calls)).toEqual({ path: "/Users/me/raport.pdf", name: "raport-final.pdf", zip: false, replace: false });
+});
+
 test("the name row puts the name right beside the zip suffix, which is no part of its label", async () => {
   backend();
   render(<UploadDialog item={FOLDER} position={ONE} onDone={() => {}} />);
 
-  const input = (await screen.findByLabelText("Archive name")) as HTMLInputElement;
+  const input = (await screen.findByLabelText("Name")) as HTMLInputElement;
   const label = input.closest("label") as HTMLElement;
 
   expect(input.className).toContain("text-right");

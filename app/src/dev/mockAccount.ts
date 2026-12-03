@@ -2,13 +2,14 @@ import { emit } from "@tauri-apps/api/event";
 import {
   ACCOUNT_EVENT,
   APPROVALS_EVENT,
-  GOOGLE_EVENT,
+  OAUTH_EVENT,
   type AccountError,
   type AccountErrorCode,
   type AccountNotice,
   type AccountState,
   type AccountStep,
   type ApprovalRequest,
+  type OAuthProvider,
 } from "@/lib/accountApi";
 import type { Stage, WordAnswer } from "@/lib/api";
 
@@ -55,8 +56,8 @@ function normal(text: string): string {
 }
 
 /**
- * A fake account service for the browser preview, steered by URL parameters: `?account=in,nopassword,google,offline,ended,upgrade,notices,own,long,approval,lasttry,answered,takenelsewhere,lost,leave`
- * for the state, `?google=cancelled|exists|closed|mismatch|ended|approved|used` for what the browser brings back, and magic text in the forms
+ * A fake account service for the browser preview, steered by URL parameters: `?account=in,nopassword,google,github,offline,ended,upgrade,notices,own,long,approval,lasttry,answered,takenelsewhere,lost,leave`
+ * for the state, `?google=cancelled|exists|closed|noemail|mismatch|ended|approved|used` for what the browser brings back (for either provider; `noemail` is GitHub's only), `?githubless=1` for a service without GitHub, and magic text in the forms
  * (an email with "wrong", "many", "old" or "down"; codes 000000, 111111, 222222; a password with "password"). No password is ever read from the URL.
  */
 export function createMockAccount(search: URLSearchParams, scenario: string) {
@@ -82,6 +83,8 @@ export function createMockAccount(search: URLSearchParams, scenario: string) {
     googleAvailable: search.get("googleless") ? false : true,
     hasPassword: !flags.has("nopassword"),
     googleConnected: flags.has("google"),
+    githubAvailable: search.get("githubless") ? false : true,
+    githubConnected: flags.has("github"),
     signInAgain: flags.has("ended"),
     offline: flags.has("offline"),
     upgradeRequired: flags.has("upgrade"),
@@ -144,17 +147,18 @@ export function createMockAccount(search: URLSearchParams, scenario: string) {
     if (email.includes("down")) refuse("unreachable");
   }
 
-  /** What the browser brings back after Google, as `?google=` asks. */
-  function startGoogle(): Promise<AccountStep> {
-    if (googleMode === "cancelled") return later(null, 1200).then(() => refuse("google_cancelled"));
+  /** What the browser brings back after the sign-in with `provider`, as `?google=` asks. */
+  function startOAuth(provider: OAuthProvider): Promise<AccountStep> {
+    if (googleMode === "cancelled") return later(null, 1200).then(() => refuse("oauth_cancelled"));
     if (googleMode === "exists") return later(null, 1200).then(() => refuse("address_has_account"));
+    if (googleMode === "noemail" && provider === "github") return later(null, 1200).then(() => refuse("github_no_email"));
     if (googleMode === "closed") return later(null, 1200).then(() => refuse("registration_closed"));
     flow = { email: "ana@example.com", purpose: "login" };
     if (googleMode === "mismatch")
-      setTimeout(() => void emit(GOOGLE_EVENT, { code: "words_mismatch" } satisfies AccountError), 3500);
+      setTimeout(() => void emit(OAUTH_EVENT, { code: "words_mismatch" } satisfies AccountError), 3500);
     if (googleMode === "ended")
-      setTimeout(() => void emit(GOOGLE_EVENT, { code: "approval_ended" } satisfies AccountError), 3500);
-    if (googleMode === "approved") setTimeout(() => void emit(GOOGLE_EVENT, done(false)), 4000);
+      setTimeout(() => void emit(OAUTH_EVENT, { code: "approval_ended" } satisfies AccountError), 3500);
+    if (googleMode === "approved") setTimeout(() => void emit(OAUTH_EVENT, done(false)), 4000);
     return later({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }, 1200);
   }
 
@@ -223,19 +227,19 @@ export function createMockAccount(search: URLSearchParams, scenario: string) {
       case "account_cancel":
         flow = null;
         return null;
-      case "account_google_start":
-        return startGoogle();
-      case "account_google_use_words":
+      case "account_oauth_start":
+        return startOAuth(args.provider as OAuthProvider);
+      case "account_oauth_use_words":
         if (normal(String(args.words)) !== ACCOUNT_WORDS.join(" "))
           return later(null).then(() => refuse("wrong_words"));
         return later(done(false));
-      case "account_google_connect":
-      case "account_google_disconnect":
+      case "account_oauth_connect":
+      case "account_oauth_disconnect":
         if (String(args.password).includes("wrong")) return later(null).then(() => refuse("wrong_credentials"));
-        if (command === "account_google_connect" && googleMode === "used")
-          return later(null, 1500).then(() => refuse("google_in_use"));
-        return later(null, command === "account_google_connect" ? 2000 : 600).then(() => {
-          state.googleConnected = command === "account_google_connect";
+        if (command === "account_oauth_connect" && googleMode === "used")
+          return later(null, 1500).then(() => refuse("oauth_in_use"));
+        return later(null, command === "account_oauth_connect" ? 2000 : 600).then(() => {
+          state[`${args.provider as OAuthProvider}Connected`] = command === "account_oauth_connect";
           pushState();
           return { ...state };
         });

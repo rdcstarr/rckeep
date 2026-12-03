@@ -25,6 +25,11 @@ function iconOf(transfer: TransferProgress): "file" | "folder" {
   return transfer.name.includes(".") ? "file" : "folder";
 }
 
+/** The bytes a bar shows as done: the check reads everything again without counting, so it keeps the bar full instead of emptying it. */
+function shownBytes(transfer: TransferProgress): number {
+  return transfer.step === "verifying" ? transfer.totalBytes : transfer.bytes;
+}
+
 /** The key of the step's label: an upload that is moving puts the new archive where the old one was, which is not a rename. */
 function stepKey(transfer: TransferProgress): string {
   return transfer.kind === "upload" && transfer.step === "moving" ? "replacing" : transfer.step;
@@ -35,7 +40,7 @@ export default function TransfersPopover({ transfers, open, onOpenChange, onClea
   const { t } = useTranslation();
   const running = transfers.filter((transfer) => !isFinished(transfer.step));
   const overall = percentOf(
-    running.reduce((sum, transfer) => sum + transfer.bytes, 0),
+    running.reduce((sum, transfer) => sum + shownBytes(transfer), 0),
     running.reduce((sum, transfer) => sum + transfer.totalBytes, 0),
   );
 
@@ -102,7 +107,8 @@ function TransferRow({ transfer }: { transfer: TransferProgress }) {
   const { t, i18n } = useTranslation();
   const [cancelling, setCancelling] = useState(false);
   const finished = isFinished(transfer.step);
-  const percent = percentOf(transfer.bytes, transfer.totalBytes);
+  // An empty archive has no bytes to count, and its check still keeps the bar full.
+  const percent = transfer.step === "verifying" ? 100 : percentOf(transfer.bytes, transfer.totalBytes);
 
   let status: React.ReactNode;
   if (transfer.step === "done") {
@@ -145,10 +151,12 @@ function TransferRow({ transfer }: { transfer: TransferProgress }) {
           {transfer.name}
         </span>
         {!finished && (
+          // A new step starts its own bar rather than sliding the last one back to empty; the full bar of the check pulses while it works.
           <Progress
-            value={percent ?? 100}
+            key={transfer.step}
+            value={percent ?? 0}
             aria-label={`${transfer.name}: ${t(`transfer.step.${stepKey(transfer)}`)}`}
-            className={percent === null ? "opacity-50" : undefined}
+            className={transfer.step === "verifying" ? "motion-safe:animate-pulse" : undefined}
           />
         )}
         <span className="text-xs text-muted-foreground tabular-nums">{status}</span>

@@ -92,6 +92,27 @@ pub enum Error {
     /// The account has no Google account connected.
     #[error("no Google account is connected")]
     GoogleNotConnected,
+    /// The service has no GitHub client.
+    #[error("GitHub sign-in is not set up on this service")]
+    GitHubNotConfigured,
+    /// GitHub refused the code.
+    #[error("GitHub refused the code")]
+    GitHubRefused,
+    /// The service could not reach GitHub.
+    #[error("the service could not reach GitHub")]
+    GitHubUnreachable,
+    /// The GitHub account has no primary address that GitHub has verified.
+    #[error("the GitHub account has no verified primary address")]
+    GitHubNoEmail,
+    /// The account has a GitHub account connected already.
+    #[error("a GitHub account is connected already")]
+    GitHubConnected,
+    /// The GitHub account is connected to another Rckeep account.
+    #[error("the GitHub account belongs to another account")]
+    GitHubInUse,
+    /// The account has no GitHub account connected.
+    #[error("no GitHub account is connected")]
+    GitHubNotConnected,
     /// The service refused the shape of the request, which only a bug or another protocol explains.
     #[error("the service refused the request")]
     Rejected,
@@ -163,6 +184,13 @@ impl Error {
             Error::GoogleConnected => "google_connected",
             Error::GoogleInUse => "google_in_use",
             Error::GoogleNotConnected => "google_not_connected",
+            Error::GitHubNotConfigured => "github_not_configured",
+            Error::GitHubRefused => "github_refused",
+            Error::GitHubUnreachable => "github_unreachable",
+            Error::GitHubNoEmail => "github_no_email",
+            Error::GitHubConnected => "github_connected",
+            Error::GitHubInUse => "github_in_use",
+            Error::GitHubNotConnected => "github_not_connected",
             Error::Rejected => "request_rejected",
             Error::Server => "server_error",
             Error::Unreachable => "unreachable",
@@ -210,6 +238,13 @@ impl Error {
             "google_connected" => Error::GoogleConnected,
             "google_in_use" => Error::GoogleInUse,
             "google_not_connected" => Error::GoogleNotConnected,
+            "github_not_configured" => Error::GitHubNotConfigured,
+            "github_refused" => Error::GitHubRefused,
+            "github_unreachable" => Error::GitHubUnreachable,
+            "github_no_email" => Error::GitHubNoEmail,
+            "github_connected" => Error::GitHubConnected,
+            "github_in_use" => Error::GitHubInUse,
+            "github_not_connected" => Error::GitHubNotConnected,
             "validation_failed"
             | "unsupported_media_type"
             | "precondition_required"
@@ -302,6 +337,13 @@ mod tests {
             Error::GoogleConnected,
             Error::GoogleInUse,
             Error::GoogleNotConnected,
+            Error::GitHubNotConfigured,
+            Error::GitHubRefused,
+            Error::GitHubUnreachable,
+            Error::GitHubNoEmail,
+            Error::GitHubConnected,
+            Error::GitHubInUse,
+            Error::GitHubNotConnected,
             Error::Rejected,
             Error::Server,
             Error::Unreachable,

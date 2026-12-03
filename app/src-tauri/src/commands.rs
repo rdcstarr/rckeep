@@ -12,6 +12,7 @@ use crate::backend::{Backend, SaveFailure};
 use crate::clipboard::SecretClipboard;
 use crate::connection::{ConnectionInput, SavedConnection, TestResult};
 use crate::contents::ContentEntry;
+use crate::legal::LegalPage;
 use crate::library::{Archive, DropItem, NameCheck};
 use crate::preview::PreviewResult;
 use crate::upload::UploadRequest;
@@ -250,4 +251,10 @@ pub async fn start_rename(
 pub async fn start_convert(backend: State<'_, Backend>, name: String) -> Result<String, String> {
     backend.require_account()?;
     backend.start_convert(name).await
+}
+
+/// Opens a legal page of rckeep.com in the browser; it has no account gate, since it runs before sign-in.
+#[tauri::command]
+pub async fn open_legal_page(backend: State<'_, Backend>, page: LegalPage) -> Result<(), String> {
+    backend.open_legal_page(page)
 }

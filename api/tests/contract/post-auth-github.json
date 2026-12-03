@@ -1,0 +1,167 @@
+{
+    "endpoint": "POST /v1/auth/github",
+    "examples": [
+        {
+            "name": "pending",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "status": "pending",
+                    "handle": "<b64u:32>",
+                    "email": "h1@own-domain.example"
+                }
+            }
+        },
+        {
+            "name": "challenge",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "status": "challenge",
+                    "challenge": "<uuid>",
+                    "secret": "<b64u:32>",
+                    "expires_in": 600
+                }
+            }
+        },
+        {
+            "name": "github_refused",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "github_refused"
+                }
+            }
+        },
+        {
+            "name": "github_no_email",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "github_no_email"
+                }
+            }
+        },
+        {
+            "name": "github_unreachable",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 503,
+                "body": {
+                    "error": "github_unreachable"
+                }
+            }
+        },
+        {
+            "name": "invalid_redirect",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "redirect": "https://evil.example/cb",
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 422,
+                "body": {
+                    "error": "invalid_redirect"
+                }
+            }
+        },
+        {
+            "name": "validation_failed",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "code": "x"
+                }
+            },
+            "response": {
+                "status": 422,
+                "body": {
+                    "error": "validation_failed"
+                }
+            }
+        },
+        {
+            "name": "github_not_configured",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 404,
+                "body": {
+                    "error": "github_not_configured"
+                }
+            }
+        }
+    ]
+}

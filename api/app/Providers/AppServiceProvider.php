@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Session;
+use App\Services\GitHubIdentity;
 use App\Services\GoogleIdentity;
 use App\Support\Origin;
 use App\Support\ServerKey;
@@ -13,7 +14,7 @@ use Laravel\Sanctum\Sanctum;
 use RuntimeException;
 
 /**
- * Binds the server key and the sealed sessions, and guards the Google token endpoint.
+ * Binds the server key and the sealed sessions, and guards the Google and GitHub endpoints.
  */
 class AppServiceProvider extends ServiceProvider
 {
@@ -26,7 +27,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Names the proxies whose forwarded address counts, and refuses to boot in production with a Google token endpoint that is not Google's.
+     * Names the proxies whose forwarded address counts, and refuses to boot in production with a Google or GitHub endpoint that is not their own.
      */
     public function boot(): void
     {
@@ -41,6 +42,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         GoogleIdentity::guardTokenUrl($this->app->environment('production'), (string) config('services.google.token_url'));
+        GitHubIdentity::guardUrls($this->app->environment('production'), (string) config('services.github.token_url'), (string) config('services.github.api_url'));
     }
 
     /**
@@ -61,7 +63,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         if ($this->app->environment('production') && Origin::current() === null) {
-            throw new RuntimeException('APP_URL must be the https address clients use, by its host name, such as https://rckeep.example.com, with nothing after it: the accounts, sign-in with Google and the mailed codes are made for it.');
+            throw new RuntimeException('APP_URL must be the https address clients use, by its host name, such as https://rckeep.example.com, with nothing after it: the accounts, sign-in with Google or GitHub and the mailed codes are made for it.');
         }
     }
 }

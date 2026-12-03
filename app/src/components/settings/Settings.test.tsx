@@ -99,14 +99,14 @@ test("the Account page's actions each open their own dialog", async () => {
   expect(within(await screen.findByRole("alertdialog")).getByText("Log out of the account?")).toBeTruthy();
 });
 
-test("Log out is the last thing on the Account page, behind a hairline", async () => {
+test("Log out is the last thing on the Account page, with no hairline over it", async () => {
   launch(signedIn({ googleAvailable: true }));
   const dialog = await openSettings();
   const logOut = await within(dialog).findByRole("button", { name: "Log out" });
   const buttons = within(dialog).getAllByRole("button").filter((button) => button.closest("[role=tabpanel]"));
 
   expect(buttons[buttons.length - 1]).toBe(logOut);
-  expect(logOut.parentElement?.className).toContain("border-t");
+  expect(logOut.parentElement?.className).not.toContain("border-t");
 });
 
 test("the Storage page's action asks about an address that is not encrypted", async () => {
@@ -140,14 +140,14 @@ test("Close is a normal button on every page, so Save is the one default button 
   expect(defaults).toEqual([save]);
 });
 
-test("the Storage page explains in one line that the saved connection is replaced only if the new one works", async () => {
+test("the Storage page explains in one paragraph above the box why the address is locked and when the saved connection is replaced", async () => {
   launch(signedIn());
   const dialog = await openSettings();
   await openPage("Storage");
 
   expect(
     await within(dialog).findByText(
-      "Enter a new Access Key ID and Secret Key. The saved connection is replaced only if the new one works.",
+      "An account keeps one storage, so its address and bucket cannot change. Type a new Secret Key and the keys are tested automatically; the saved connection is replaced only if they work.",
     ),
   ).toBeTruthy();
 });
@@ -184,6 +184,36 @@ test("the App page's action checks for updates and says what it found", async ()
   fireEvent.click(await within(dialog).findByRole("button", { name: "Check for updates" }));
 
   expect(await within(dialog).findByText("You have the latest version.")).toBeTruthy();
+});
+
+test("the App page shows the legal line for the hosted service and its links ask for their pages", async () => {
+  const open = vi.fn((_args: Record<string, unknown>) => null);
+  launch(signedIn(), { open_legal_page: open });
+  const dialog = await openSettings();
+  await openPage("App");
+
+  expect(
+    await within(dialog).findByText(
+      (_, element) =>
+        element?.tagName === "P" &&
+        element.textContent === "By using an Rckeep account, you agree to the Terms of Use and have read the Privacy Policy.",
+    ),
+  ).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Terms of Use" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Privacy Policy" }));
+
+  await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+  expect(open.mock.calls.map(([args]) => args)).toEqual([{ page: "terms" }, { page: "privacy" }]);
+});
+
+test("the App page shows no legal line for an own server", async () => {
+  launch(signedIn({ server: "keep.example.org", hostedServer: false }));
+  const dialog = await openSettings();
+  await openPage("App");
+
+  expect(await within(dialog).findByText("Version 0.2.0")).toBeTruthy();
+  expect(within(dialog).queryByRole("button", { name: "Terms of Use" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Privacy Policy" })).toBeNull();
 });
 
 test("the arrow keys move through the sidebar and show the page they land on", async () => {

@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
  * @property string $email
  * @property string|null $account_id
  * @property string|null $google_sub
+ * @property string|null $github_id
  * @property string $handle_hash
  * @property string $code_hash
  * @property int $attempts

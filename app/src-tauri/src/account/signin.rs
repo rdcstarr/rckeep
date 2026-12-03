@@ -6,6 +6,7 @@ use super::error::Error;
 use super::failure::AccountError;
 use super::flows::{self, NewAccount, SignedIn};
 use super::keep;
+use super::provider::Provider;
 use super::session::{Flow, RecoverCode, RecoverPassword, RegisterCode, RegisterWords, SignInCode};
 use super::state::{AccountStep, Confirmed, Purpose};
 use super::wire::{Vault, VaultAccount};
@@ -23,8 +24,8 @@ pub(crate) enum Start {
     Register,
     /// Signing in or recovering the account this Mac already holds, or any.
     Enter,
-    /// Signing in with Google, which names no address.
-    Google,
+    /// Signing in with a provider in the browser, which names no address.
+    OAuth,
     /// Forgot password, or setting one: also for a Mac that holds the account and is signed in.
     Recover,
 }
@@ -39,7 +40,9 @@ pub(crate) struct Joined {
     pub has_password: bool,
     /// Whether a Google account is connected to it.
     pub google_connected: bool,
-    /// Whether the flow set the password just now, which ends the Google connection of an account that had one to replace.
+    /// Whether a GitHub account is connected to it.
+    pub github_connected: bool,
+    /// Whether the flow set the password just now, which ends the Google and GitHub connections of an account that had a password to replace.
     pub sets_password: bool,
 }
 
@@ -72,7 +75,7 @@ impl Backend {
             Some(account)
                 if start != Start::Register
                     && (account.token.is_none() || start == Start::Recover)
-                    && (start == Start::Google
+                    && (start == Start::OAuth
                         || account.email.is_empty()
                         || account.email.eq_ignore_ascii_case(email.trim())) =>
             {
@@ -116,7 +119,7 @@ impl Backend {
                 email: email.clone(),
                 password: Some(password),
                 handle,
-                from_google: false,
+                provider: None,
             })),
         )?;
         Ok(AccountStep::Code {
@@ -232,11 +235,11 @@ impl Backend {
             client,
             email,
             password,
-            from_google,
+            provider,
             ..
         } = *state;
         let step = self
-            .show_words(ticket, client, email, granted.grant, password, from_google)
+            .show_words(ticket, client, email, granted.grant, password, provider)
             .await?;
         Ok(step)
     }
@@ -249,7 +252,7 @@ impl Backend {
         email: String,
         grant: super::wire::Grant,
         password: Option<Zeroizing<String>>,
-        from_google: bool,
+        provider: Option<Provider>,
     ) -> Result<AccountStep, AccountError> {
         let phrase = RecoveryPhrase::generate().map_err(AccountError::from)?;
         let words = phrase.words();
@@ -272,7 +275,7 @@ impl Backend {
                 account,
                 words,
                 has_password,
-                from_google,
+                provider,
             })),
         )?;
         Ok(step)
@@ -304,6 +307,7 @@ impl Backend {
             words: None,
             has_password: true,
             google_connected: false,
+            github_connected: false,
             sets_password: false,
         };
         let stage = self
@@ -358,7 +362,7 @@ impl Backend {
             return Err(AccountError::new("code_expired"));
         };
         let (flow, step) = match flow {
-            Flow::RegisterCode(mut state) if !state.from_google => {
+            Flow::RegisterCode(mut state) if state.provider.is_none() => {
                 match state.client.register_start(&state.email).await {
                     Ok(handle) => state.handle = handle,
                     Err(error) => {
@@ -406,7 +410,7 @@ impl Backend {
                 };
                 (Flow::RecoverCode(state), step)
             }
-            // The code of a Google sign-up was mailed once and cannot be asked for again: the flow and that code stay as they were.
+            // The code of a browser sign-up was mailed once and cannot be asked for again: the flow and that code stay as they were.
             other => {
                 let _ = self.hold(ticket, other);
                 return Err(AccountError::new("other"));
@@ -481,7 +485,7 @@ impl Backend {
             email,
             account,
             has_password,
-            from_google,
+            provider,
             ..
         } = *state;
         let (signed, phrase) = account.accepted(registered)?;
@@ -489,7 +493,8 @@ impl Backend {
             email,
             words: Some(phrase.text()),
             has_password,
-            google_connected: from_google,
+            google_connected: provider == Some(Provider::Google),
+            github_connected: provider == Some(Provider::GitHub),
             sets_password: false,
         };
         // The account holds nothing but its words yet, so there is nothing to fetch.
@@ -498,6 +503,7 @@ impl Backend {
                 email: joined.email.clone(),
                 has_password: joined.has_password,
                 google: joined.google_connected,
+                github: joined.github_connected,
             },
             items: Vec::new(),
         };
@@ -552,6 +558,7 @@ impl Backend {
             words: Some(words),
             has_password: true,
             google_connected: false,
+            github_connected: false,
             sets_password: true,
         };
         let stage = self
@@ -602,6 +609,7 @@ impl Backend {
             &words,
             joined.has_password,
             joined.google_connected,
+            joined.github_connected,
         );
         let written = {
             let _flow = self.flow.lock().await;
@@ -628,9 +636,10 @@ impl Backend {
                 if let Some(held) = &item.account {
                     // What this Mac already knows about the account is not lost by signing in another way.
                     account.has_password |= held.has_password;
-                    // A password that replaces one ends the Google connection, which the Mac must not bring back; a first password leaves it.
-                    account.google_connected |=
-                        held.google_connected && !(joined.sets_password && held.has_password);
+                    // A password that replaces one ends the connections, which the Mac must not bring back; a first password leaves them.
+                    let replaced = joined.sets_password && held.has_password;
+                    account.google_connected |= held.google_connected && !replaced;
+                    account.github_connected |= held.github_connected && !replaced;
                 }
                 item.account = Some(account);
                 // The account remembers its server from here on.

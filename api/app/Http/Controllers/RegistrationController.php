@@ -83,7 +83,7 @@ class RegistrationController
                 return null;
             }
 
-            return $this->grants->issue(Grants::REGISTER, ['email' => $code->email, 'google_sub' => $code->google_sub]);
+            return $this->grants->issue(Grants::REGISTER, ['email' => $code->email, 'google_sub' => $code->google_sub, 'github_id' => $code->github_id]);
         });
 
         return $grant === null

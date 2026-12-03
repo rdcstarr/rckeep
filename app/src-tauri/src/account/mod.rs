@@ -7,9 +7,10 @@ pub mod edits;
 pub mod error;
 pub mod failure;
 pub mod flows;
-pub mod google;
 pub mod hub;
 pub mod keep;
+pub mod oauth;
+pub mod provider;
 pub mod session;
 pub mod settings;
 pub mod signin;
@@ -20,7 +21,7 @@ pub mod wire;
 pub use client::{Client, Expect, NewPassword};
 pub use error::Error;
 pub use failure::AccountError;
-pub use hub::{ACCOUNT_EVENT, APPROVALS_EVENT, GOOGLE_EVENT, HOSTED, Hub};
+pub use hub::{ACCOUNT_EVENT, APPROVALS_EVENT, HOSTED, Hub, OAUTH_EVENT};
 
 /// The protocol number this build speaks; a service that reports another one is refused before anything secret is sent.
 pub const PROTOCOL: u32 = 2;

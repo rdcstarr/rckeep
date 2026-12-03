@@ -45,6 +45,8 @@
         <env name="GOOGLE_CLIENT_ID" value="test-client.apps.googleusercontent.com"/>
         <env name="GOOGLE_CLIENT_SECRET" value="test-client-secret"/>
         <env name="GOOGLE_TOKEN_URL" value="https://google.test/token"/>
+        <env name="GITHUB_CLIENT_ID" value="test-github-client"/>
+        <env name="GITHUB_CLIENT_SECRET" value="test-github-secret"/>
         <env name="LOG_CHANNEL" value="single"/>
         <env name="LOG_LEVEL" value="debug"/>
     </php>

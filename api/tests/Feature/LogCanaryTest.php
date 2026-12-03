@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Services\Verifiers;
 use App\Support\B64;
 use App\Support\ServerKey;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -111,6 +112,17 @@ class LogCanaryTest extends TestCase
         $this->api('POST', 'auth/google/recover', ['challenge' => $google['challenge'], 'secret' => $google['secret'], 'rec_auth' => $this->canary('N')])->assertStatus(403);
         $this->api('POST', 'auth/google/recover', ['challenge' => $google['challenge'], 'secret' => $google['secret'], 'rec_auth' => $secrets['rec_auth']])->assertStatus(200);
         $this->api('DELETE', 'account/google', ['current_auth_key' => $secrets['auth_key']], $token)->assertStatus(200);
+
+        // GitHub: the same, with a seed in place of the verifier.
+        $seed = $this->canary('W');
+        $this->standInGitHub(['seed' => $seed]);
+        $this->api('PUT', 'account/github', $this->githubBody(['seed' => $seed, 'code' => 'X-authorization-code-X', 'current_auth_key' => $secrets['auth_key']]), $token)->assertStatus(200);
+        $this->api('GET', 'auth/github')->assertStatus(200);
+        $github = $this->api('POST', 'auth/github', $this->githubBody(['seed' => $seed, 'code' => 'Y-authorization-code-Y']))->assertStatus(200)->json();
+        $this->api('POST', 'auth/github/recover', ['challenge' => $github['challenge'], 'secret' => $github['secret'], 'rec_auth' => $this->canary('Z')])->assertStatus(403);
+        $this->api('POST', 'auth/github/recover', ['challenge' => $github['challenge'], 'secret' => $github['secret'], 'rec_auth' => $secrets['rec_auth']])->assertStatus(200);
+        $this->api('POST', 'auth/github', $this->githubBody(['seed' => str_repeat('a', 43)]))->assertStatus(403);
+        $this->api('DELETE', 'account/github', ['current_auth_key' => $secrets['auth_key']], $token)->assertStatus(200);
         $this->api('DELETE', 'auth/approvals/'.Str::uuid(), token: $token)->assertStatus(404);
 
         // A new password with the session, then recovery with a grant.
@@ -142,6 +154,29 @@ class LogCanaryTest extends TestCase
                 $this->assertStringNotContainsString($needle, $failures, 'a secret reached an error body');
             }
         }
+    }
+
+    public function test_the_github_access_token_reaches_no_log_whether_its_revocation_works_fails_or_the_sign_in_is_refused(): void
+    {
+        $api = config('services.github.api_url');
+        $cases = [
+            'revoked' => [],
+            'refused by github' => ['revoke' => 500],
+            'unreachable' => ['stubs' => ["$api/applications/*" => fn () => throw new ConnectionException('cURL error 28: Operation timed out')]],
+            'no address' => ['emails' => []],
+            'no user' => ['user' => 500],
+        ];
+
+        foreach ($cases as $over) {
+            $this->standInGitHub($over);
+            $this->api('POST', 'auth/github', $this->githubBody());
+        }
+
+        $log = (string) file_get_contents($this->log);
+        $this->assertStringContainsString('GitHub did not revoke an access token.', $log);
+        $this->assertStringContainsString('GitHub did not answer the revocation of an access token.', $log);
+        $this->assertStringNotContainsString(substr(self::GITHUB_TOKEN, 0, 15), $log);
+        $this->assertStringNotContainsString(self::GITHUB_TOKEN, implode("\n", $this->failures));
     }
 
     public function test_an_exception_deep_in_a_request_is_logged_without_the_secrets_in_its_trace_and_rendered_without_detail(): void

@@ -22,6 +22,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string $recovery_verifier
  * @property string $recovery_slot
  * @property string|null $google_sub
+ * @property string|null $github_id
  * @property string $nonce
  */
 class Account extends Model

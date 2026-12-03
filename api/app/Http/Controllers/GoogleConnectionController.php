@@ -2,17 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\ApiException;
 use App\Http\Requests\CurrentPasswordRequest;
 use App\Http\Requests\GoogleConnectRequest;
 use App\Models\Account;
 use App\Services\GoogleIdentity;
-use App\Services\Revocations;
-use App\Services\Throttle;
-use App\Services\Verifiers;
-use Illuminate\Database\UniqueConstraintViolationException;
+use App\Services\Identities;
+use App\Support\Provider;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Connects and disconnects the one Google account of an account, each time against the current password and under the account's row lock.
@@ -22,20 +18,16 @@ class GoogleConnectionController
     /**
      * Wires the pieces the settings need.
      *
-     * @param  Throttle  $throttle  The limits on guessing the password
-     * @param  Verifiers  $verifiers  The check of the current password's key
      * @param  GoogleIdentity  $google  The redemption of codes
-     * @param  Revocations  $revocations  What a disconnection ends
+     * @param  Identities  $identities  The connection itself
      */
     public function __construct(
-        private readonly Throttle $throttle,
-        private readonly Verifiers $verifiers,
         private readonly GoogleIdentity $google,
-        private readonly Revocations $revocations,
+        private readonly Identities $identities,
     ) {}
 
     /**
-     * Connects the Google account the browser part proved, if it is free. Google is asked before the transaction, never inside it.
+     * Connects the Google account the browser part proved, if it is free.
      *
      * @param  GoogleConnectRequest  $request  The current key and the browser part's result
      * @return JsonResponse The confirmation
@@ -44,29 +36,13 @@ class GoogleConnectionController
     {
         /** @var Account $caller */
         $caller = $request->user();
-        $key = $request->string('current_auth_key')->toString();
 
-        // Counted and checked first, so a wrong password never spends a Google code.
-        $this->throttle->password($caller->id);
-        $this->proven($caller, $key);
-
-        $identity = $this->google->redeem($request->input('code'), $request->input('verifier'), $request->input('redirect'), $request->input('nonce'));
-
-        try {
-            DB::transaction(function () use ($caller, $key, $identity): void {
-                $account = Account::lockedBySession($caller);
-                $this->proven($account, $key);
-
-                if ($account->google_sub !== null) {
-                    throw new ApiException(409, 'google_connected');
-                }
-
-                $account->google_sub = $identity['sub'];
-                $account->save();
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw new ApiException(409, 'google_in_use');
-        }
+        $this->identities->connect(
+            $caller,
+            $request->string('current_auth_key')->toString(),
+            Provider::Google,
+            fn () => $this->google->redeem($request->input('code'), $request->input('verifier'), $request->input('redirect'), $request->input('nonce')),
+        );
 
         return response()->json(['status' => 'connected']);
     }
@@ -81,36 +57,9 @@ class GoogleConnectionController
     {
         /** @var Account $caller */
         $caller = $request->user();
-        $key = $request->string('current_auth_key')->toString();
 
-        $this->throttle->password($caller->id);
-
-        DB::transaction(function () use ($caller, $key): void {
-            $account = Account::lockedBySession($caller);
-            $this->proven($account, $key);
-
-            if ($account->google_sub === null) {
-                throw new ApiException(409, 'google_not_connected');
-            }
-
-            $account->google_sub = null;
-            $account->save();
-            $this->revocations->endGoogle($account);
-        });
+        $this->identities->disconnect($caller, $request->string('current_auth_key')->toString(), Provider::Google);
 
         return response()->json(['status' => 'disconnected']);
-    }
-
-    /**
-     * Checks the current password's key; an account without a password is refused like a wrong one.
-     *
-     * @param  Account  $account  The account
-     * @param  string  $authKey  The key the client sent
-     */
-    private function proven(Account $account, string $authKey): void
-    {
-        if (! $this->verifiers->password($account, $authKey)) {
-            throw new ApiException(403, 'invalid_credentials');
-        }
     }
 }

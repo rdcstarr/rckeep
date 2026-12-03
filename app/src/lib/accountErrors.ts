@@ -1,5 +1,5 @@
 import i18n, { type TFunction } from "i18next";
-import type { AccountError, AccountErrorCode } from "@/lib/accountApi";
+import { OAUTH_PROVIDER_NAMES, type AccountError, type AccountErrorCode, type OAuthProvider } from "@/lib/accountApi";
 
 /** Every code the contract names, as a record so the compiler proves none is forgotten. */
 export const ACCOUNT_ERROR_CODES: Record<AccountErrorCode, true> = {
@@ -13,10 +13,11 @@ export const ACCOUNT_ERROR_CODES: Record<AccountErrorCode, true> = {
   password_too_guessable: true,
   registration_closed: true,
   address_has_account: true,
-  google_not_configured: true,
-  google_cancelled: true,
-  google_failed: true,
-  google_in_use: true,
+  oauth_not_configured: true,
+  oauth_cancelled: true,
+  oauth_failed: true,
+  oauth_in_use: true,
+  github_no_email: true,
   approval_ended: true,
   already_answered: true,
   session_ended: true,
@@ -51,7 +52,7 @@ export function toAccountError(failure: unknown): AccountError {
   return { code: "other" };
 }
 
-/** Whether a value that arrived on `GOOGLE_EVENT` is an error rather than the next step. */
+/** Whether a value that arrived on `OAUTH_EVENT` is an error rather than the next step. */
 export function isAccountError(value: unknown): value is AccountError {
   return typeof value === "object" && value !== null && "code" in value;
 }
@@ -63,13 +64,15 @@ export function isFloorRefusal(code: AccountErrorCode): boolean {
 
 /**
  * The sentence for an error. `scope` names a screen whose wording differs from the general one (for example the
- * change-password dialog, where a wrong password means the current one); `too_many_attempts` says how long to wait.
+ * change-password dialog, where a wrong password means the current one); `too_many_attempts` says how long to wait;
+ * `provider` is the one a browser sign-in error is about; every caller that can receive an `oauth_*` code passes it.
  */
-export function accountErrorText(t: TFunction, error: AccountError, scope?: string): string {
+export function accountErrorText(t: TFunction, error: AccountError, scope?: string, provider?: OAuthProvider): string {
   if (error.code === "too_many_attempts" && error.retryAfter) {
     // The service speaks in seconds; people wait in whole minutes.
     return t("account.errors.too_many_attempts_wait", { count: Math.max(1, Math.ceil(error.retryAfter / 60)) });
   }
   const scoped = scope ? `account.${scope}.errors.${error.code}` : null;
-  return scoped && i18n.exists(scoped) ? t(scoped) : t(`account.errors.${error.code}`);
+  const values = { provider: provider && OAUTH_PROVIDER_NAMES[provider] };
+  return scoped && i18n.exists(scoped) ? t(scoped, values) : t(`account.errors.${error.code}`, values);
 }

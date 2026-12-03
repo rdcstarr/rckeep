@@ -65,6 +65,9 @@ pub struct Account {
     /// Whether a Google account is connected to the account, as far as this Mac has seen.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub google_connected: bool,
+    /// Whether a GitHub account is connected to the account, as far as this Mac has seen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub github_connected: bool,
 }
 
 /// This Mac's copy of one storage of the account: its connection, its words and the version of it the account stored or served.
@@ -476,6 +479,7 @@ mod tests {
                 words: "w ".repeat(24).trim().into(),
                 has_password: true,
                 google_connected: false,
+                github_connected: false,
             }),
             storages: vec![Storage {
                 former_words: vec!["older words".into()],
@@ -514,6 +518,19 @@ mod tests {
         assert!(item.removed.is_empty());
         let value: Value = serde_json::from_str(&item.to_json().unwrap()).unwrap();
         assert!(value.get("removed").is_none());
+    }
+
+    #[test]
+    fn an_account_written_before_github_reads_and_writes_without_its_flag() {
+        let item = Item::parse(
+            r#"{"version":2,"account":{"server":"https://api.example","email":"me@example.com","accountId":"11111111-2222-4333-8444-555555555555","ak":"ab","words":"w","googleConnected":true},"storages":[]}"#,
+        )
+        .unwrap();
+        let account = item.account.as_ref().unwrap();
+        assert!(account.google_connected && !account.github_connected);
+        let value: Value = serde_json::from_str(&item.to_json().unwrap()).unwrap();
+        assert!(value["account"].get("githubConnected").is_none());
+        assert_eq!(value["account"]["googleConnected"], true);
     }
 
     #[test]

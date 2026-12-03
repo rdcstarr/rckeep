@@ -33,6 +33,20 @@ test("a running transfer shows its sizes, time left and a progress bar", () => {
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
 });
 
+test("the check keeps the bar full instead of emptying it, in the row and in the toolbar ring", () => {
+  open([transfer({ step: "verifying", bytes: 0, totalBytes: 4_800_000_000 })]);
+
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");
+  const ring = screen.getByRole("button", { name: "Transfers" }).querySelectorAll("circle")[1];
+  expect(Number(ring.getAttribute("stroke-dashoffset"))).toBe(0);
+});
+
+test("a waiting transfer shows an empty bar", () => {
+  open([transfer({ step: "queued", bytes: 0, totalBytes: 0 })]);
+
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("0");
+});
+
 test("a verified upload says so", () => {
   open([transfer({ step: "done", bytes: 100 })]);
 

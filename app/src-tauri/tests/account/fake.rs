@@ -1,4 +1,4 @@
-//! A service that keeps its own state: accounts, sessions, mailed codes, the vault and Google's approvals, answering as the contract files say.
+//! A service that keeps its own state: accounts, sessions, mailed codes, the vault and Google's and GitHub's approvals, answering as the contract files say.
 //!
 //! It is the other side of the two-backends test and of every scenario that needs the service to remember what it was told.
 //! Every request still goes through the contract's check, and a test may arm a hostile answer in front of it.
@@ -10,6 +10,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rckeep_lib::account::hub::Connect;
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::account::{Client, Error};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -19,6 +20,9 @@ use super::mock::{Mock, Served, reached_at};
 
 /// The Google client the service reports.
 pub const CLIENT_ID: &str = "test-client.apps.googleusercontent.com";
+
+/// The GitHub client the service reports.
+pub const GITHUB_CLIENT_ID: &str = "test-github-client";
 
 /// Bytes as the contract writes them.
 fn b64(bytes: &[u8]) -> String {
@@ -49,6 +53,7 @@ struct Acct {
     rec_auth: String,
     recovery_slot: String,
     google: Option<String>,
+    github: Option<String>,
 }
 
 /// One item of the vault.
@@ -76,8 +81,11 @@ impl Stored {
 /// What a grant allows.
 #[derive(Clone)]
 enum GrantFor {
-    /// Creating an account for an address, joined to a Google identity when there is one.
-    Register { email: String, sub: Option<String> },
+    /// Creating an account for an address, joined to a provider's identity when there is one.
+    Register {
+        email: String,
+        identity: Option<(Provider, String)>,
+    },
     /// Setting the password of an account once.
     Reset { account: String },
 }
@@ -109,10 +117,10 @@ struct Attempt {
     answered_by: Option<String>,
 }
 
-/// What a registration code is asked against: the address, the identity when Google brought it, and the code, when one was sent.
+/// What a registration code is asked against: the address, the identity when a provider brought it, and the code, when one was sent.
 struct Handle {
     email: String,
-    sub: Option<String>,
+    identity: Option<(Provider, String)>,
     code: Option<String>,
     attempts: u32,
 }
@@ -139,12 +147,13 @@ struct Svc {
     grants: HashMap<String, GrantFor>,
     challenges: HashMap<String, (String, &'static str)>,
     vault: HashMap<String, Vec<Stored>>,
-    /// What Google redeems: a code to the identity it stands for and the address Google vouches for, or not.
-    google_codes: HashMap<String, (String, String, bool)>,
+    /// What a provider redeems: a code to the identity it stands for and the address the provider vouches for, or not; GitHub never does, and has none when its account has no verified one.
+    codes: HashMap<(Provider, String), (String, String, bool)>,
     attempts: HashMap<String, Attempt>,
     /// The addresses that may register; empty means every address.
     listed: Vec<String>,
     google_client: Option<String>,
+    github_client: Option<String>,
     /// How many requests each endpoint took.
     taken: HashMap<String, usize>,
     /// How the service answers every request, when it is made to answer badly.
@@ -218,6 +227,34 @@ impl Svc {
             .retain(|token, (owner, _)| owner != account || Some(token.as_str()) == keep);
     }
 
+    /// The identity of `provider` the account holds, to change.
+    fn identity_mut(acct: &mut Acct, provider: Provider) -> &mut Option<String> {
+        match provider {
+            Provider::Google => &mut acct.google,
+            Provider::GitHub => &mut acct.github,
+        }
+    }
+
+    /// The account that holds the identity `id` of `provider`.
+    fn holder(&self, provider: Provider, id: &str) -> Option<&Acct> {
+        self.accounts.iter().find(|account| {
+            match provider {
+                Provider::Google => &account.google,
+                Provider::GitHub => &account.github,
+            }
+            .as_deref()
+                == Some(id)
+        })
+    }
+
+    /// The client id the service has for `provider`.
+    fn client_of(&self, provider: Provider) -> &Option<String> {
+        match provider {
+            Provider::Google => &self.google_client,
+            Provider::GitHub => &self.github_client,
+        }
+    }
+
     /// Deletes every challenge of the account, as a password change, a disconnection or an ended session does.
     fn end_attempts(&mut self, account: &str) {
         self.attempts
@@ -282,6 +319,7 @@ impl Fake {
     pub async fn start() -> Self {
         let svc = Arc::new(Mutex::new(Svc {
             google_client: Some(CLIENT_ID.to_string()),
+            github_client: Some(GITHUB_CLIENT_ID.to_string()),
             ..Svc::default()
         }));
         let mock = Mock::start().await;
@@ -400,11 +438,24 @@ impl Fake {
         self.svc.lock().unwrap().google_client = None;
     }
 
+    /// Takes the GitHub client away, as a service without one is.
+    pub fn without_github(&self) {
+        self.svc.lock().unwrap().github_client = None;
+    }
+
     /// Teaches Google's stand-in to redeem `code` as the identity `sub` with the address `email`; `vouched` says whether Google stands for the address.
     pub fn google_identity(&self, code: &str, sub: &str, email: &str, vouched: bool) {
-        self.svc.lock().unwrap().google_codes.insert(
-            code.to_string(),
+        self.svc.lock().unwrap().codes.insert(
+            (Provider::Google, code.to_string()),
             (sub.to_string(), email.to_string(), vouched),
+        );
+    }
+
+    /// Teaches GitHub's stand-in to redeem `code` as the account `id` whose primary verified address is `email`, or has none when it is empty.
+    pub fn github_identity(&self, code: &str, id: &str, email: &str) {
+        self.svc.lock().unwrap().codes.insert(
+            (Provider::GitHub, code.to_string()),
+            (id.to_string(), email.to_string(), false),
         );
     }
 
@@ -416,6 +467,16 @@ impl Fake {
             .find(|account| account.email == email)
             .expect("the account exists")
             .google = Some(sub.to_string());
+    }
+
+    /// Connects a GitHub account to an account without going through the app.
+    pub fn connect_github(&self, email: &str, id: &str) {
+        let mut svc = self.svc.lock().unwrap();
+        svc.accounts
+            .iter_mut()
+            .find(|account| account.email == email)
+            .expect("the account exists")
+            .github = Some(id.to_string());
     }
 
     /// Gives the account a password without going through the app, as one set on another Mac would be.
@@ -568,7 +629,7 @@ fn answer(svc: &mut Svc, stem: &str, received: &Received) -> Served {
                 handle.clone(),
                 Handle {
                     email,
-                    sub: None,
+                    identity: None,
                     code,
                     attempts: 0,
                 },
@@ -587,10 +648,12 @@ fn answer(svc: &mut Svc, stem: &str, received: &Received) -> Served {
                 row.attempts += 1;
                 return refuse(403, "invalid_code");
             }
-            let Handle { email, sub, .. } = svc.handles.remove(&handle).unwrap();
+            let Handle {
+                email, identity, ..
+            } = svc.handles.remove(&handle).unwrap();
             let grant = random32();
             svc.grants
-                .insert(grant.clone(), GrantFor::Register { email, sub });
+                .insert(grant.clone(), GrantFor::Register { email, identity });
             Served::Json(200, json!({ "grant": grant, "expires_in": 1800 }))
         }
         "post-auth-register" => register(svc, body),
@@ -685,16 +748,18 @@ fn answer(svc: &mut Svc, stem: &str, received: &Received) -> Served {
             Served::Json(
                 200,
                 json!({
-                    "account": { "email": acct.email, "has_password": acct.auth_key.is_some(), "google": acct.google.is_some() },
+                    "account": { "email": acct.email, "has_password": acct.auth_key.is_some(), "google": acct.google.is_some(), "github": acct.github.is_some() },
                     "items": items,
                 }),
             )
         }
         "put-vault-items-uuid" => put_item(svc, received),
         "get-auth-google" => Served::Json(200, json!({ "client_id": svc.google_client })),
-        "post-auth-google" => google(svc, body),
-        "post-auth-google-result" => google_result(svc, body),
-        "post-auth-google-recover" => {
+        "get-auth-github" => Served::Json(200, json!({ "client_id": svc.github_client })),
+        "post-auth-google" => sign_in(svc, body, Provider::Google),
+        "post-auth-github" => sign_in(svc, body, Provider::GitHub),
+        "post-auth-google-result" | "post-auth-github-result" => oauth_result(svc, body),
+        "post-auth-google-recover" | "post-auth-github-recover" => {
             let id = text("challenge");
             let Some(attempt) = svc
                 .attempts
@@ -775,7 +840,12 @@ fn answer(svc: &mut Svc, stem: &str, received: &Received) -> Served {
             attempt.answered_by = token;
             Served::Json(200, json!({ "state": "answered" }))
         }
-        "put-account-google" | "delete-account-google" => account_google(svc, stem, received),
+        "put-account-google" | "delete-account-google" => {
+            account_identity(svc, stem, received, Provider::Google)
+        }
+        "put-account-github" | "delete-account-github" => {
+            account_identity(svc, stem, received, Provider::GitHub)
+        }
         other => panic!("the service has no answer for {other}"),
     }
 }
@@ -792,7 +862,7 @@ fn register(svc: &mut Svc, body: &Value) -> Served {
         return Served::Json(201, json!({ "account_id": id, "token": token }));
     }
     let grant = body["grant"].as_str().unwrap_or_default().to_string();
-    let Some(GrantFor::Register { email, sub }) = svc.grants.get(&grant).cloned() else {
+    let Some(GrantFor::Register { email, identity }) = svc.grants.get(&grant).cloned() else {
         return refuse(403, "invalid_grant");
     };
     if svc.accounts.iter().any(|account| account.email == email) {
@@ -810,7 +880,13 @@ fn register(svc: &mut Svc, body: &Value) -> Served {
             .as_str()
             .unwrap_or_default()
             .to_string(),
-        google: sub,
+        google: identity
+            .clone()
+            .filter(|(provider, _)| *provider == Provider::Google)
+            .map(|(_, id)| id),
+        github: identity
+            .filter(|(provider, _)| *provider == Provider::GitHub)
+            .map(|(_, id)| id),
     });
     let phrase = &body["phrase_item"];
     svc.vault.entry(id.clone()).or_default().push(Stored {
@@ -827,7 +903,7 @@ fn register(svc: &mut Svc, body: &Value) -> Served {
     Served::Json(201, json!({ "account_id": id, "token": token }))
 }
 
-/// Changes a password with a recovery grant, or with a session that proves the current one; every session ends, a new one comes back, and a password that is replaced ends the Google connection.
+/// Changes a password with a recovery grant, or with a session that proves the current one; every session ends, a new one comes back, and a password that is replaced ends the Google and GitHub connections.
 fn password(svc: &mut Svc, received: &Received) -> Served {
     let body = &received.body;
     let account = if let Some(grant) = body["grant"].as_str() {
@@ -847,9 +923,10 @@ fn password(svc: &mut Svc, received: &Received) -> Served {
         account
     };
     let acct = svc.account_mut(&account).unwrap();
-    // Replacing a password ends the Google connection; setting the first one leaves it.
+    // Replacing a password ends the connections; setting the first one leaves them.
     if acct.auth_key.is_some() {
         acct.google = None;
+        acct.github = None;
     }
     acct.kdf = body["kdf"].clone();
     acct.auth_key = body["auth_key"].as_str().map(str::to_string);
@@ -927,26 +1004,36 @@ fn put_item(svc: &mut Svc, received: &Received) -> Served {
     }
 }
 
-/// Redeems a Google code, as the stand-in for Google's token endpoint lets the service do.
-fn google(svc: &mut Svc, body: &Value) -> Served {
-    if svc.google_client.is_none() {
-        return refuse(404, "google_not_configured");
+/// Redeems a code of `provider`, as the stand-in for its token endpoint lets the service do.
+fn sign_in(svc: &mut Svc, body: &Value, provider: Provider) -> Served {
+    if svc.client_of(provider).is_none() {
+        return refuse(
+            404,
+            match provider {
+                Provider::Google => "google_not_configured",
+                Provider::GitHub => "github_not_configured",
+            },
+        );
     }
     let redirect = body["redirect"].as_str().unwrap_or_default();
     if !redirect.starts_with("http://127.0.0.1:") {
         return refuse(422, "invalid_redirect");
     }
     let code = body["code"].as_str().unwrap_or_default();
-    let Some((sub, email, vouched)) = svc.google_codes.remove(code) else {
-        return refuse(403, "google_refused");
+    let Some((id, email, vouched)) = svc.codes.remove(&(provider, code.to_string())) else {
+        return refuse(
+            403,
+            match provider {
+                Provider::Google => "google_refused",
+                Provider::GitHub => "github_refused",
+            },
+        );
     };
+    if provider == Provider::GitHub && email.is_empty() {
+        return refuse(403, "github_no_email");
+    }
     let name = body["name"].as_str().unwrap_or_default().to_string();
-    if let Some(account) = svc
-        .accounts
-        .iter()
-        .find(|account| account.google.as_deref() == Some(&sub))
-        .cloned()
-    {
+    if let Some(account) = svc.holder(provider, &id).cloned() {
         let challenge = uuid();
         let secret = random32();
         svc.attempts.insert(
@@ -966,7 +1053,7 @@ fn google(svc: &mut Svc, body: &Value) -> Served {
             json!({ "status": "challenge", "challenge": challenge, "secret": secret, "expires_in": 600 }),
         );
     }
-    // Google does not vouch for this address: the answer is the same whatever the service knows of it, and a code goes out only to one that may register.
+    // The provider does not vouch for this address: the answer is the same whatever the service knows of it, and a code goes out only to one that may register.
     if !vouched {
         let handle = random32();
         let code = svc
@@ -976,7 +1063,7 @@ fn google(svc: &mut Svc, body: &Value) -> Served {
             handle.clone(),
             Handle {
                 email: email.clone(),
-                sub: Some(sub),
+                identity: Some((provider, id)),
                 code,
                 attempts: 0,
             },
@@ -997,7 +1084,7 @@ fn google(svc: &mut Svc, body: &Value) -> Served {
         grant.clone(),
         GrantFor::Register {
             email: email.clone(),
-            sub: Some(sub),
+            identity: Some((provider, id)),
         },
     );
     Served::Json(
@@ -1006,8 +1093,8 @@ fn google(svc: &mut Svc, body: &Value) -> Served {
     )
 }
 
-/// What became of a Google sign-in when its Mac asked.
-fn google_result(svc: &mut Svc, body: &Value) -> Served {
+/// What became of a provider's sign-in when its Mac asked.
+fn oauth_result(svc: &mut Svc, body: &Value) -> Served {
     let id = body["challenge"].as_str().unwrap_or_default().to_string();
     let secret = body["secret"].as_str().unwrap_or_default();
     let proof = body["appr_auth"].as_str().unwrap_or_default().to_string();
@@ -1062,38 +1149,52 @@ fn google_result(svc: &mut Svc, body: &Value) -> Served {
     }
 }
 
-/// Connects or disconnects a Google identity, proving the current password.
-fn account_google(svc: &mut Svc, stem: &str, received: &Received) -> Served {
+/// Connects or disconnects an identity of `provider`, proving the current password.
+fn account_identity(svc: &mut Svc, stem: &str, received: &Received, provider: Provider) -> Served {
+    let (connected, not_connected, in_use, refused) = match provider {
+        Provider::Google => (
+            "google_connected",
+            "google_not_connected",
+            "google_in_use",
+            "google_refused",
+        ),
+        Provider::GitHub => (
+            "github_connected",
+            "github_not_connected",
+            "github_in_use",
+            "github_refused",
+        ),
+    };
     let Some(account) = svc.who(received) else {
         return refuse(401, "unauthenticated");
     };
     let body = &received.body;
-    let acct = svc.account(&account).unwrap().clone();
+    let mut acct = svc.account(&account).unwrap().clone();
     if acct.auth_key.is_none() || acct.auth_key.as_deref() != body["current_auth_key"].as_str() {
         return refuse(403, "invalid_credentials");
     }
-    if stem == "delete-account-google" {
-        if acct.google.is_none() {
-            return refuse(409, "google_not_connected");
+    let held = Svc::identity_mut(&mut acct, provider).is_some();
+    if stem.starts_with("delete-") {
+        if !held {
+            return refuse(409, not_connected);
         }
-        svc.account_mut(&account).unwrap().google = None;
+        *Svc::identity_mut(svc.account_mut(&account).unwrap(), provider) = None;
         svc.end_attempts(&account);
         return Served::Json(200, json!({ "status": "disconnected" }));
     }
-    if acct.google.is_some() {
-        return refuse(409, "google_connected");
+    if held {
+        return refuse(409, connected);
     }
     let code = body["code"].as_str().unwrap_or_default();
-    let Some((sub, _, _)) = svc.google_codes.remove(code) else {
-        return refuse(403, "google_refused");
+    let Some((id, email, _)) = svc.codes.remove(&(provider, code.to_string())) else {
+        return refuse(403, refused);
     };
-    if svc
-        .accounts
-        .iter()
-        .any(|other| other.google.as_deref() == Some(&sub))
-    {
-        return refuse(409, "google_in_use");
+    if provider == Provider::GitHub && email.is_empty() {
+        return refuse(403, "github_no_email");
     }
-    svc.account_mut(&account).unwrap().google = Some(sub);
+    if svc.holder(provider, &id).is_some() {
+        return refuse(409, in_use);
+    }
+    *Svc::identity_mut(svc.account_mut(&account).unwrap(), provider) = Some(id);
     Served::Json(200, json!({ "status": "connected" }))
 }

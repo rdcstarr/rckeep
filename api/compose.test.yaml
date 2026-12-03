@@ -2,9 +2,9 @@
 #
 #   docker compose -f compose.yaml -f compose.test.yaml up -d --build --wait
 #
-# It runs the API outside production, against a stand-in for Google's token endpoint and a mail catcher, behind TLS from
+# It runs the API outside production, against stand-ins for Google's token endpoint and for GitHub, and a mail catcher, behind TLS from
 # a CA made on the spot. The API is then at https://localhost:8443 (RCKEEP_TEST_PORT) and a test trusts tests/standin/ca/ca.pem.
-# compose.yaml alone cannot use any of this: in production the application refuses a token endpoint other than Google's.
+# compose.yaml alone cannot use any of this: in production the application refuses a token endpoint other than Google's, and GitHub addresses other than GitHub's.
 #
 # Its own project name, network, subnet, volumes and image, so it can never touch a real server's on the same machine.
 # Pass both files to every command, `down` included: with compose.yaml alone the name is rckeep and this stack is not seen.
@@ -24,6 +24,8 @@ services:
         depends_on:
             google:
                 condition: service_healthy
+            github:
+                condition: service_healthy
             mailpit:
                 condition: service_healthy
         environment:
@@ -39,6 +41,10 @@ services:
             GOOGLE_CLIENT_ID: test-client.apps.googleusercontent.com
             GOOGLE_CLIENT_SECRET: test-client-secret
             GOOGLE_TOKEN_URL: http://google:9000/token
+            GITHUB_CLIENT_ID: test-github-client
+            GITHUB_CLIENT_SECRET: test-github-secret
+            GITHUB_TOKEN_URL: http://github:9000/login/oauth/access_token
+            GITHUB_API_URL: http://github:9000
 
     # Answers the token request as Google does; tests/standin/google.php says how a test picks the identity.
     google:
@@ -46,6 +52,20 @@ services:
             context: .
             target: base
         command: ["php", "-S", "0.0.0.0:9000", "/standin/google.php"]
+        volumes:
+            - ./tests/standin:/standin:ro
+        healthcheck:
+            test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:9000/health"]
+            interval: 2s
+            timeout: 3s
+            retries: 30
+
+    # Answers the token, user, emails and revocation requests as GitHub does; tests/standin/github.php says how a test picks the identity.
+    github:
+        build:
+            context: .
+            target: base
+        command: ["php", "-S", "0.0.0.0:9000", "/standin/github.php"]
         volumes:
             - ./tests/standin:/standin:ro
         healthcheck:

@@ -51,9 +51,9 @@ class VaultTest extends TestCase
         $google = $this->createGoogleAccount('owner@gmail.com', 'sub-1');
 
         $this->api('GET', 'vault', token: $account['token'])->assertOk()
-            ->assertJsonPath('account', ['email' => 'owner@example.test', 'has_password' => true, 'google' => false]);
+            ->assertJsonPath('account', ['email' => 'owner@example.test', 'has_password' => true, 'google' => false, 'github' => false]);
         $this->api('GET', 'vault', token: $google['token'])->assertOk()
-            ->assertJsonPath('account', ['email' => 'owner@gmail.com', 'has_password' => false, 'google' => true]);
+            ->assertJsonPath('account', ['email' => 'owner@gmail.com', 'has_password' => false, 'google' => true, 'github' => false]);
 
         Account::query()->whereKey($account['account_id'])->update(['google_sub' => 'sub-2']);
 

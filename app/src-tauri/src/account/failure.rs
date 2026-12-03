@@ -72,11 +72,14 @@ impl From<&Error> for AccountError {
             | Error::Keys(KeysError::ParamsOutOfRange) => "incompatible_server",
             Error::OtherAddress => "other_address",
             Error::AlreadyAnswered => "already_answered",
-            Error::GoogleNotConfigured => "google_not_configured",
-            Error::GoogleTokenInvalid | Error::GoogleRefused | Error::GoogleUnreachable => {
-                "google_failed"
-            }
-            Error::GoogleInUse => "google_in_use",
+            Error::GoogleNotConfigured | Error::GitHubNotConfigured => "oauth_not_configured",
+            Error::GoogleTokenInvalid
+            | Error::GoogleRefused
+            | Error::GoogleUnreachable
+            | Error::GitHubRefused
+            | Error::GitHubUnreachable => "oauth_failed",
+            Error::GitHubNoEmail => "github_no_email",
+            Error::GoogleInUse | Error::GitHubInUse => "oauth_in_use",
             Error::Keychain => "keychain",
             Error::Engine => "other",
             Error::Server => "server_error",
@@ -96,6 +99,8 @@ impl From<&Error> for AccountError {
             | Error::RevisionNotHigher
             | Error::GoogleConnected
             | Error::GoogleNotConnected
+            | Error::GitHubConnected
+            | Error::GitHubNotConnected
             | Error::Rejected
             | Error::Keys(_) => "other",
         };

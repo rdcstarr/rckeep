@@ -43,7 +43,7 @@ services:
             database:
                 condition: service_healthy
         environment:
-            # Pinned here, not read from .env: only a non-production environment accepts another Google token endpoint.
+            # Pinned here, not read from .env: only a non-production environment accepts another Google or GitHub endpoint.
             APP_ENV: production
             APP_DEBUG: "false"
             APP_URL: ${APP_URL:-}
@@ -73,6 +73,10 @@ services:
             GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
             GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
             GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-}
+            GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+            GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+            GITHUB_TOKEN_URL: ${GITHUB_TOKEN_URL:-}
+            GITHUB_API_URL: ${GITHUB_API_URL:-}
         logging: *logging
 
     database:

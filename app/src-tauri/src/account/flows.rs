@@ -11,8 +11,9 @@ use zeroize::Zeroizing;
 
 use super::client::{Client, NewPassword};
 use super::error::Error;
+use super::provider::Provider;
 use super::wire::{
-    Challenge, ChallengeSecret, EndedReason, GoogleCode, GoogleResult, Grant, Item, ItemKind, Kdf,
+    Challenge, ChallengeSecret, EndedReason, Grant, Item, ItemKind, Kdf, OAuthCode, OAuthResult,
     PhraseItem, RegisterRequest, Registered, Token,
 };
 use crate::keys::{
@@ -25,7 +26,7 @@ use crate::storages::new_id;
 /// How often a new Mac asks whether it was approved; waiting costs it nothing on the service.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
-/// The longest a Google challenge lives, whatever the service says: the contract's ten minutes.
+/// The longest a sign-in challenge lives, whatever the service says: the contract's ten minutes.
 const MAX_LIFETIME: Duration = Duration::from_secs(600);
 
 /// What a Mac holds once it is in an account, by whichever way it got in.
@@ -148,7 +149,7 @@ pub struct NewAccount {
     account_key: AccountKey,
     /// The 24 words that open the account.
     phrase: RecoveryPhrase,
-    /// What the password adds, or nothing for an account made with Google.
+    /// What the password adds, or nothing for an account made with a browser sign-in.
     password: Option<PasswordPart>,
     /// The key that proves the 24 words.
     rec_auth: AuthKey,
@@ -223,7 +224,7 @@ impl NewAccount {
         Self::build(server, phrase, Some(&key))
     }
 
-    /// Makes an account at `server` that opens with its words only, as an account made with Google does.
+    /// Makes an account at `server` that opens with its words only, as an account made with a browser sign-in does.
     pub fn without_password(server: &str, phrase: RecoveryPhrase) -> Result<Self, Error> {
         Self::build(server, phrase, None)
     }
@@ -469,7 +470,7 @@ pub async fn approve(
         .await
 }
 
-/// What a new Mac learns each time it asks about its Google sign-in.
+/// What a new Mac learns each time it asks about its browser sign-in.
 #[derive(Debug)]
 pub enum Progress {
     /// Nobody has answered, or the last words did not match.
@@ -487,6 +488,8 @@ pub enum Progress {
 
 /// A new Mac that shows six words and asks whether a signed-in Mac approved them.
 pub struct ApprovalWait {
+    /// The provider whose sign-in is awaited.
+    provider: Provider,
     /// The sign-in attempt whose approval is awaited.
     challenge: Challenge,
     /// What proves that this Mac started it.
@@ -500,8 +503,9 @@ pub struct ApprovalWait {
 }
 
 impl ApprovalWait {
-    /// Stretches the six words shown for this challenge of `server` once, so that every question only reuses the result.
+    /// Stretches the six words shown for this challenge of `provider` at `server` once, so that every question only reuses the result.
     pub async fn new(
+        provider: Provider,
         server: &str,
         challenge: Challenge,
         secret: ChallengeSecret,
@@ -510,6 +514,7 @@ impl ApprovalWait {
     ) -> Result<Self, Error> {
         let keys = stretch_approval(words, challenge.as_str(), server).await?;
         Ok(Self {
+            provider,
             challenge,
             secret,
             keys,
@@ -534,18 +539,23 @@ impl ApprovalWait {
     pub async fn poll(&self, client: &Client) -> Result<Progress, Error> {
         Ok(
             match client
-                .google_result(&self.challenge, &self.secret, &self.keys.auth)
+                .oauth_result(
+                    self.provider,
+                    &self.challenge,
+                    &self.secret,
+                    &self.keys.auth,
+                )
                 .await?
             {
-                GoogleResult::Waiting {
+                OAuthResult::Waiting {
                     mismatch,
                     tries_left,
                 } => Progress::Waiting {
                     mismatch,
                     tries_left,
                 },
-                GoogleResult::Ended { reason } => Progress::Ended(reason),
-                GoogleResult::Approved {
+                OAuthResult::Ended { reason } => Progress::Ended(reason),
+                OAuthResult::Approved {
                     ciphertext,
                     token,
                     account_id,
@@ -615,16 +625,22 @@ impl ApprovalWait {
     }
 }
 
-/// Opens a Google challenge with the account's 24 words, without a mailed code.
-pub async fn google_recover(
+/// Opens a `provider` challenge with the account's 24 words, without a mailed code.
+pub async fn oauth_recover(
     client: &Client,
+    provider: Provider,
     challenge: &Challenge,
     secret: &ChallengeSecret,
     words: &str,
 ) -> Result<SignedIn, Error> {
     let phrase = RecoveryPhrase::parse(words)?;
     let answer = client
-        .google_recover(challenge, secret, &phrase.auth_key(client.server()))
+        .oauth_recover(
+            provider,
+            challenge,
+            secret,
+            &phrase.auth_key(client.server()),
+        )
         .await?;
     Ok(SignedIn {
         account_key: unwrap_account_key(
@@ -637,27 +653,30 @@ pub async fn google_recover(
     })
 }
 
-/// Connects the Google account of `exchange` to the account, proving the current password.
-pub async fn connect_google(
+/// Connects the provider account of `exchange` to the account, proving the current password.
+pub async fn connect_oauth(
     client: &Client,
     session: &SignedIn,
     email: &str,
     password: &str,
-    exchange: &GoogleCode<'_>,
+    exchange: &OAuthCode<'_>,
 ) -> Result<(), Error> {
     let current = current_auth_key(client, email, password).await?;
     client
-        .connect_google(&session.token, &current, exchange)
+        .connect_oauth(&session.token, &current, exchange)
         .await
 }
 
-/// Disconnects the Google account, proving the current password.
-pub async fn disconnect_google(
+/// Disconnects the `provider` account, proving the current password.
+pub async fn disconnect_oauth(
     client: &Client,
+    provider: Provider,
     session: &SignedIn,
     email: &str,
     password: &str,
 ) -> Result<(), Error> {
     let current = current_auth_key(client, email, password).await?;
-    client.disconnect_google(&session.token, &current).await
+    client
+        .disconnect_oauth(provider, &session.token, &current)
+        .await
 }

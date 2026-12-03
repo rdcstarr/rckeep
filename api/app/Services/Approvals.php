@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use App\Models\Account;
 use App\Models\GoogleChallenge;
 use App\Support\B64;
+use App\Support\Provider;
 use App\Support\Secret;
 use App\Support\ServerKey;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,7 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The life of a Google challenge: made for a known identity, answered or denied by a signed-in Mac, claimed once by the new Mac.
+ * The life of a sign-in challenge, Google's or GitHub's: made for a known identity, answered or denied by a signed-in Mac, claimed once by the new Mac.
  * Every change of state happens under the account's row lock and then the challenge's, so of two answers the first counts.
  */
 class Approvals
@@ -32,18 +33,20 @@ class Approvals
     ) {}
 
     /**
-     * Opens a challenge for an account whose Google identity was just proven, if that identity is still the one connected.
+     * Opens a challenge for an account whose identity at a provider was just proven, if that identity is still the one connected.
      *
      * @param  Account  $account  The account the identity is connected to
      * @param  string  $name  The new Mac's name
+     * @param  Provider  $provider  The provider that proved the identity
      * @return array{challenge: string, secret: string, expires_in: int} What the new Mac keeps
      */
-    public function open(Account $account, string $name): array
+    public function open(Account $account, string $name, Provider $provider): array
     {
-        return DB::transaction(function () use ($account, $name): array {
+        return DB::transaction(function () use ($account, $name, $provider): array {
             $locked = Account::locked($account->id);
+            $column = $provider->column();
 
-            if ($locked === null || $locked->google_sub !== $account->google_sub) {
+            if ($locked === null || $locked->$column === null || $locked->$column !== $account->$column) {
                 throw new ApiException(403, 'invalid_challenge');
             }
 
@@ -63,7 +66,7 @@ class Approvals
             $challenge = new GoogleChallenge([
                 'secret_hash' => Secret::hash('challenge', $secret),
                 'account_id' => $locked->id,
-                'google_sub' => $locked->google_sub,
+                $column => $locked->$column,
                 'mac_name' => $name,
                 'state' => 'waiting',
                 'expires_at' => now()->addSeconds((int) config('rckeep.approval.ttl')),
@@ -86,9 +89,7 @@ class Approvals
     {
         $session = $account->currentAccessToken()->getKey();
 
-        return GoogleChallenge::query()
-            ->where('account_id', $account->id)
-            ->where('google_sub', $account->google_sub)
+        return $this->held(GoogleChallenge::query(), $account)
             ->where(fn (Builder $query) => $query->whereIn('state', ['waiting', 'answered'])->orWhereIn('ended_reason', ['failed', 'taken']))
             ->where('expires_at', '>', now())
             ->orderByRaw("state = 'waiting' desc")
@@ -248,7 +249,7 @@ class Approvals
         }
 
         // The refusal rolls the transaction back, so deleting the row here would never stick; it is refused for as long as it lives.
-        if ($account->google_sub !== $challenge->google_sub) {
+        if (! $this->connected($challenge, $account)) {
             throw new ApiException(403, 'invalid_challenge');
         }
 
@@ -268,10 +269,7 @@ class Approvals
      */
     private function lockWaiting(Account $account, string $id): GoogleChallenge
     {
-        $challenge = GoogleChallenge::query()
-            ->whereKey($id)
-            ->where('account_id', $account->id)
-            ->where('google_sub', $account->google_sub)
+        $challenge = $this->held(GoogleChallenge::query()->whereKey($id), $account)
             ->where('expires_at', '>', now())
             ->lockForUpdate()
             ->first();
@@ -286,6 +284,36 @@ class Approvals
         }
 
         return $challenge;
+    }
+
+    /**
+     * Limits a search to the account's challenges whose own identity the account still has.
+     *
+     * @param  Builder<GoogleChallenge>  $query  The search
+     * @param  Account  $account  The account
+     * @return Builder<GoogleChallenge> The search, narrowed
+     */
+    private function held(Builder $query, Account $account): Builder
+    {
+        // In SQL a null on either side matches nothing, as it must: `where($column, null)` would read as `IS NULL` and match every
+        // challenge of the other provider.
+        return $query->where('account_id', $account->id)->where(fn (Builder $either) => $either
+            ->whereRaw('google_sub = ?', [$account->google_sub])
+            ->orWhereRaw('github_id = ?', [$account->github_id]));
+    }
+
+    /**
+     * Tells whether the identity a challenge was made for is still the one connected to its account, at the provider it names.
+     *
+     * @param  GoogleChallenge  $challenge  A challenge row
+     * @param  Account  $account  The account it names, locked
+     * @return bool True when the challenge's own identity is set and is the account's
+     */
+    private function connected(GoogleChallenge $challenge, Account $account): bool
+    {
+        // Comparing the two columns alone would let a GitHub challenge, whose google_sub is null, match any account without Google.
+        return ($challenge->google_sub !== null && $challenge->google_sub === $account->google_sub)
+            || ($challenge->github_id !== null && $challenge->github_id === $account->github_id);
     }
 
     /**
@@ -309,7 +337,14 @@ class Approvals
      */
     private function seal(GoogleChallenge $challenge, Account $account): string
     {
-        return $this->server->macOf('challenge-seal', [$challenge->id, $challenge->secret_hash, $account->binding(), $challenge->google_sub, $challenge->expires_at->getTimestamp()]);
+        $fields = [$challenge->id, $challenge->secret_hash, $account->binding(), $challenge->google_sub, $challenge->expires_at->getTimestamp()];
+
+        // Added only when set, so a Google challenge is sealed as it always was and one that outlives an update or a rollback still verifies.
+        if ($challenge->github_id !== null) {
+            $fields[] = $challenge->github_id;
+        }
+
+        return $this->server->macOf('challenge-seal', $fields);
     }
 
     /**

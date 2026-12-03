@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLogOutAsk } from "@/hooks/useLogOutAsk";
 import { useWindowFocus } from "@/hooks/useWindowFocus";
+import LegalLine from "@/components/account/LegalLine";
 import LogOutAlert, { type LoggedOut } from "@/components/account/LogOutAlert";
 import type { SignInPurpose } from "@/components/account/SignInScreen";
 import type { UpdaterControls } from "@/hooks/useUpdater";
@@ -153,6 +154,7 @@ export default function Settings({
               </TabsContent>
               <TabsContent value="app">
                 <UpdateRow updater={updater} />
+                {account && <LegalLine account={account} className="mt-3" />}
               </TabsContent>
             </div>
             <div className="flex justify-end border-t px-5 py-3">

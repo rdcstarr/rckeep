@@ -57,7 +57,7 @@ export default function StoragePage({ transfersBusy, onConnected }: Props) {
           key={reload}
           initial={saved}
           transfersBusy={transfersBusy}
-          lockNote={t("connect.failure.account")}
+          locked
           onConflict={() => {
             setChangedElsewhere(true);
             setReload((count) => count + 1);
@@ -65,7 +65,6 @@ export default function StoragePage({ transfersBusy, onConnected }: Props) {
           onConnected={onConnected}
         />
       )}
-      {saved?.plainHttp && <p className="px-1 text-xs text-muted-foreground">{t("settings.plainHttp")}</p>}
       {changedElsewhere && <StatusLine kind="error">{t("account.errors.conflict")}</StatusLine>}
     </div>
   );

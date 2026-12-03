@@ -446,6 +446,10 @@ fn take_info(held: &mut Account, info: &VaultAccount) -> bool {
         held.google_connected = info.google;
         changed = true;
     }
+    if held.github_connected != info.github {
+        held.github_connected = info.github;
+        changed = true;
+    }
     if held.email.is_empty() && !info.email.is_empty() {
         held.email = info.email.clone();
         changed = true;

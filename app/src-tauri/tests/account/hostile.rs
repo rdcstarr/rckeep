@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::connection::TestResult;
 use rckeep_lib::keys::ApprovalWords;
 use serde_json::json;
@@ -39,8 +40,16 @@ async fn signed_in(mac: &Mac, which: usize, notice: &str, words: &str, input: se
                 )
                 .await,
         ),
-        5 => drop(backend.account_google_connect(secret("a")).await),
-        6 => drop(backend.account_google_disconnect(secret("a")).await),
+        5 => drop(
+            backend
+                .account_oauth_connect(Provider::Google, secret("a"))
+                .await,
+        ),
+        6 => drop(
+            backend
+                .account_oauth_disconnect(Provider::Google, secret("a"))
+                .await,
+        ),
         7 => drop(backend.account_sync_now().await),
         8 => drop(backend.sync_account().await),
         9 => backend.set_in_front(true).await,
@@ -55,7 +64,7 @@ async fn signed_in(mac: &Mac, which: usize, notice: &str, words: &str, input: se
         12 => drop(backend.join_archive(words.to_string()).await),
         13 => drop(backend.create_archive().await),
         14 => drop(backend.account_set_server(None).await),
-        15 => drop(backend.account_google_start().await),
+        15 => drop(backend.account_oauth_start(Provider::Google).await),
         _ => unreachable!(),
     }
 }
@@ -78,7 +87,7 @@ async fn signed_out(mac: &Mac, which: usize, fake_base: &str) {
         2 => drop(backend.account_recover(EMAIL.into(), secret(&words)).await),
         3 => drop(backend.account_submit_code("12345678".into()).await),
         4 => drop(backend.account_resend_code().await),
-        5 => drop(backend.account_google_start().await),
+        5 => drop(backend.account_oauth_start(Provider::Google).await),
         6 => drop(
             backend
                 .account_set_server(Some(fake_base.to_string()))

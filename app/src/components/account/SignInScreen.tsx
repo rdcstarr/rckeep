@@ -6,10 +6,16 @@ import WordsScreen from "@/components/WordsScreen";
 import ApprovalWords from "@/components/account/ApprovalWords";
 import CodeStep from "@/components/account/CodeStep";
 import CredentialsForm, { type CredentialsMode } from "@/components/account/CredentialsForm";
-import GoogleWaiting from "@/components/account/GoogleWaiting";
 import NewPasswordStep from "@/components/account/NewPasswordStep";
+import OAuthWaiting from "@/components/account/OAuthWaiting";
 import UseWordsStep from "@/components/account/UseWordsStep";
-import { accountApi, type AccountError, type AccountState, type AccountStep } from "@/lib/accountApi";
+import {
+  accountApi,
+  type AccountError,
+  type AccountState,
+  type AccountStep,
+  type OAuthProvider,
+} from "@/lib/accountApi";
 import { accountErrorText, isAccountError, toAccountError } from "@/lib/accountErrors";
 import { api, type ConfirmResult, type Stage, type WordAnswer } from "@/lib/api";
 import { subscribe } from "@/lib/subscribe";
@@ -23,11 +29,11 @@ type View =
   | { kind: "words"; words: string[] }
   | { kind: "confirmWords"; words: string[] }
   | { kind: "newPassword" }
-  | { kind: "google" }
+  | { kind: "oauth" }
   | { kind: "approval" }
   | { kind: "useWords" };
 
-/** A Google approval under way: the six words and when the request ends. */
+/** A browser sign-in approval under way: the six words and when the request ends. */
 interface Approval {
   words: string[];
   deadline: number;
@@ -49,7 +55,7 @@ interface Props {
   banner?: ReactNode;
 }
 
-/** The account screen: Sign in, Create account and Forgot password are one screen that changes, followed by the code, words, new-password and Google steps. */
+/** The account screen: Sign in, Create account and Forgot password are one screen that changes, followed by the code, words, new-password and browser sign-in steps. */
 export default function SignInScreen({
   account,
   onAccount,
@@ -72,13 +78,15 @@ export default function SignInScreen({
   const finished = useRef(false);
   // The next step a confirmed set of words led to, applied once the check screen has reported success.
   const afterConfirm = useRef<AccountStep | null>(null);
+  // The provider of the sign-in last started, which the screens it leads to name.
+  const [provider, setProvider] = useState<OAuthProvider>("google");
   // Bumped when the owner gives up on the browser, so the late answer of that wait is ignored.
-  const googleRun = useRef(0);
+  const oauthRun = useRef(0);
   // Counts what the form sent: an answer that comes after the screen moved on, or the owner left, is not applied.
   const attempt = useRef(0);
   const onAccountRef = useRef(onAccount);
   onAccountRef.current = onAccount;
-  // The screen being shown, for what arrives by itself: a Google event only means something in the Google views.
+  // The screen being shown, for what arrives by itself: a browser sign-in event only means something in its views.
   const showing = useRef<View["kind"]>("form");
 
   /** Marks a request as about to be sent: the flow counts as started, and the returned check says whether the screen still wants its answer. */
@@ -122,7 +130,7 @@ export default function SignInScreen({
 
   /** Goes back to the form, ending the flow under way and saying why when it ended by itself. */
   const backToForm = useCallback((reason: AccountError | null) => {
-    googleRun.current += 1;
+    oauthRun.current += 1;
     attempt.current += 1;
     if (started.current) void accountApi.cancel().catch(() => {});
     started.current = false;
@@ -134,9 +142,9 @@ export default function SignInScreen({
   useEffect(
     () =>
       subscribe(
-        accountApi.onGoogle((next) => {
+        accountApi.onOAuth((next) => {
           // Only a wait this screen is in the middle of can be answered; anything else is for a flow that is over.
-          if (!["google", "approval", "useWords"].includes(showing.current)) return;
+          if (!["oauth", "approval", "useWords"].includes(showing.current)) return;
           if (!isAccountError(next)) return applyStep(next);
           // A wrong typing on the other Mac keeps the request open; any other refusal ends it.
           if (next.code === "words_mismatch") setMismatch(next);
@@ -181,18 +189,19 @@ export default function SignInScreen({
     };
   }, [purpose, account.signedIn, view.kind, onStage]);
 
-  /** Opens the browser and waits for what it brings back; pressed again after Cancel, only the newest wait counts. */
-  async function startGoogle() {
-    const run = ++googleRun.current;
+  /** Opens the browser for `chosen` and waits for what it brings back; pressed again after Cancel, only the newest wait counts. */
+  async function startOAuth(chosen: OAuthProvider) {
+    const run = ++oauthRun.current;
     attempt.current += 1;
     started.current = true;
+    setProvider(chosen);
     setEnded(null);
-    setView({ kind: "google" });
+    setView({ kind: "oauth" });
     try {
-      const step = await accountApi.googleStart();
-      if (run === googleRun.current) applyStep(step);
+      const step = await accountApi.oauthStart(chosen);
+      if (run === oauthRun.current) applyStep(step);
     } catch (failure) {
-      if (run === googleRun.current) backToForm(toAccountError(failure));
+      if (run === oauthRun.current) backToForm(toAccountError(failure));
     }
   }
 
@@ -216,7 +225,7 @@ export default function SignInScreen({
       {ended && (
         <Notice
           // The form has no button for the 24 words or for starting again, so its notice carries no instruction to press one.
-          message={ended.code === "approval_ended" ? t("account.approvalSheet.ended") : accountErrorText(t, ended)}
+          message={ended.code === "approval_ended" ? t("account.approvalSheet.ended") : accountErrorText(t, ended, undefined, provider)}
           onDismiss={() => setEnded(null)}
         />
       )}
@@ -271,11 +280,12 @@ export default function SignInScreen({
           onEnded={backToForm}
         />
       );
-    case "google":
-      return <GoogleWaiting onCancel={() => backToForm(null)} />;
+    case "oauth":
+      return <OAuthWaiting provider={provider} onCancel={() => backToForm(null)} />;
     case "approval":
       return approval ? (
         <ApprovalWords
+          provider={provider}
           words={approval.words}
           deadline={approval.deadline}
           problem={mismatch}
@@ -296,7 +306,7 @@ export default function SignInScreen({
           heading={heading}
           banner={banners}
           onStep={applyStep}
-          onGoogle={() => void startGoogle()}
+          onOAuth={(chosen) => void startOAuth(chosen)}
           onBegin={beginAttempt}
           onUpgradeRequired={onUpgradeRequired}
           onCancel={onCancel}

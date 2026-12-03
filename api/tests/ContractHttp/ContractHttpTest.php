@@ -34,6 +34,9 @@ class ContractHttpTest extends TestCase
         'post-auth-google.json' => ['validation_failed'],
         'post-auth-google-result.json' => ['invalid_challenge'],
         'post-auth-google-recover.json' => ['invalid_challenge'],
+        'post-auth-github.json' => ['validation_failed'],
+        'post-auth-github-result.json' => ['invalid_challenge'],
+        'post-auth-github-recover.json' => ['invalid_challenge'],
     ];
 
     /**

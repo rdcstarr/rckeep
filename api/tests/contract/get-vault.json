@@ -29,7 +29,8 @@
                     "account": {
                         "email": "vault@example.test",
                         "has_password": true,
-                        "google": false
+                        "google": false,
+                        "github": false
                     },
                     "items": [
                         {
@@ -57,7 +58,8 @@
                     "account": {
                         "email": "vault@example.test",
                         "has_password": true,
-                        "google": false
+                        "google": false,
+                        "github": false
                     },
                     "items": [
                         {

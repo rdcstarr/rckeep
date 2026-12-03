@@ -59,7 +59,7 @@ export default function NewPasswordStep({ email, setting, onStep, onBack, onEnde
     >
       <form onSubmit={submit} className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
-          {!setting && <StatusLine kind="note">{t("account.newPassword.googleDisconnected")}</StatusLine>}
+          {!setting && <StatusLine kind="note">{t("account.newPassword.disconnected")}</StatusLine>}
           <PasswordFields
             email={email}
             password={password}

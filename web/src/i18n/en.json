@@ -100,9 +100,9 @@
     },
     "privacy": {
         "title": "Rckeep: Privacy Policy",
-        "description": "What Rckeep collects, why, who sees it and how long it is kept, including the data received through Google sign-in.",
+        "description": "What Rckeep collects, why, who sees it and how long it is kept, including the data received through Google and GitHub sign-in.",
         "heading": "Privacy Policy",
-        "updated": "Last updated November 29, 2026",
+        "updated": "Last updated December 3, 2026",
         "intro": "This Privacy Policy explains what {{name}} (\"we\", \"us\") collects when you visit https://rckeep.com or use the Rckeep app and its account service, why, and what happens to it. In short: the website asks nothing of you, and your files never reach us.",
         "sections": [
             {
@@ -177,7 +177,7 @@
                             "your account keys, wrapped (encrypted) so that only your password or your recovery words can open them",
                             "your storage connections, encrypted on your Mac before they reach us, with their version numbers, sizes and times",
                             "a session token for each Mac you are signed in on, stored only as a hash",
-                            "the Google account identifier, if you connect Google (see section 6)",
+                            "the Google or GitHub account identifier, if you connect either (see section 6)",
                             "the name of a Mac that asks to sign in, while that request waits for approval"
                         ]
                     },
@@ -188,7 +188,7 @@
                 ]
             },
             {
-                "title": "6. Signing in with Google",
+                "title": "6. Signing in with Google or GitHub",
                 "blocks": [
                     {
                         "type": "paragraph",
@@ -224,6 +224,36 @@
                     {
                         "type": "paragraph",
                         "text": "You can disconnect Google from your account in the app's settings, and revoke Rckeep's access at https://myaccount.google.com/permissions."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "Rckeep also offers sign-in with a GitHub account. It requests one OAuth scope, and reads with it only what is listed here:"
+                    },
+                    {
+                        "type": "table",
+                        "head": ["Scope", "What it gives us"],
+                        "rows": [
+                            [
+                                "(none, always granted)",
+                                "Your public GitHub profile, read only for its numeric account identifier"
+                            ],
+                            [
+                                "user:email",
+                                "The email addresses of your GitHub account, read only for the one marked primary and verified"
+                            ]
+                        ]
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "We keep only the numeric identifier and the primary verified address. The rest of the profile and the other addresses are read once to find those two and are not kept. We do not request, and cannot access, your repositories, your organisations or anything else on GitHub."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "The identifier is stored to recognise your account when you sign in with GitHub. The address is used to create your account when you register with GitHub, and only after a code we mail to it proves it is yours. GitHub gives us an access token for those two reads; we revoke it as soon as they are done and never store it. We never receive your GitHub password, and an account is never matched to a GitHub account by its email address."
+                    },
+                    {
+                        "type": "paragraph",
+                        "text": "GitHub data is used only to create your account and to sign you in, and the address for the uses described in sections 5 and 7. It is never sold and never used for advertising. You can disconnect GitHub from your account in the app's settings, and revoke Rckeep's access at https://github.com/settings/applications."
                     }
                 ]
             },

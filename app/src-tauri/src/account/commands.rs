@@ -5,6 +5,7 @@ use tauri::State;
 use zeroize::Zeroizing;
 
 use super::failure::AccountError;
+use super::provider::Provider;
 use super::state::{AccountState, AccountStep, ApprovalRequest, Confirmed, LoggedOut};
 use crate::backend::Backend;
 use crate::vault::WordAnswer;
@@ -126,44 +127,45 @@ pub async fn account_cancel(backend: State<'_, Backend>) -> Result<(), AccountEr
     Ok(())
 }
 
-/// Opens the browser for Google and waits.
+/// Opens the browser for `provider` and waits.
 #[tauri::command]
-pub async fn account_google_start(
+pub async fn account_oauth_start(
     backend: State<'_, Backend>,
+    provider: Provider,
 ) -> Result<AccountStep, AccountError> {
-    backend.account_google_start().await
+    backend.account_oauth_start(provider).await
 }
 
 /// Opens the account with its 24 words instead of an approval.
 #[tauri::command]
-pub async fn account_google_use_words(
+pub async fn account_oauth_use_words(
     backend: State<'_, Backend>,
     words: String,
 ) -> Result<AccountStep, AccountError> {
-    backend
-        .account_google_use_words(Zeroizing::new(words))
-        .await
+    backend.account_oauth_use_words(Zeroizing::new(words)).await
 }
 
-/// Connects a Google account to this one.
+/// Connects an account of `provider` to this one.
 #[tauri::command]
-pub async fn account_google_connect(
+pub async fn account_oauth_connect(
     backend: State<'_, Backend>,
+    provider: Provider,
     password: String,
 ) -> Result<AccountState, AccountError> {
     backend
-        .account_google_connect(Zeroizing::new(password))
+        .account_oauth_connect(provider, Zeroizing::new(password))
         .await
 }
 
-/// Disconnects the Google account.
+/// Disconnects the account of `provider`.
 #[tauri::command]
-pub async fn account_google_disconnect(
+pub async fn account_oauth_disconnect(
     backend: State<'_, Backend>,
+    provider: Provider,
     password: String,
 ) -> Result<AccountState, AccountError> {
     backend
-        .account_google_disconnect(Zeroizing::new(password))
+        .account_oauth_disconnect(provider, Zeroizing::new(password))
         .await
 }
 

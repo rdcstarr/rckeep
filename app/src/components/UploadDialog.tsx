@@ -13,6 +13,13 @@ import { cn } from "@/lib/utils";
 /** How long the name stays unchanged before it is checked against the rule and the bucket. */
 export const NAME_DEBOUNCE_MS = 250;
 
+/** Splits a file's proposed name into the part the owner edits and the extension kept after it; a folder's name is edited whole. */
+function splitExtension(item: DropItem): { stem: string; extension: string } {
+  const dot = item.proposedName.lastIndexOf(".");
+  if (item.kind === "folder" || dot <= 0) return { stem: item.proposedName, extension: "" };
+  return { stem: item.proposedName.slice(0, dot), extension: item.proposedName.slice(dot) };
+}
+
 interface Props {
   item: DropItem;
   position: { current: number; total: number };
@@ -24,14 +31,18 @@ interface Props {
 /** The dialog with the name, zip and replace questions for one dropped item, ending in a queued upload or a skip. */
 export default function UploadDialog({ item, position, onDone, onWrongWords }: Props) {
   const { t, i18n } = useTranslation();
-  const [name, setName] = useState(item.proposedName);
+  const { stem, extension } = splitExtension(item);
+  const [name, setName] = useState(stem);
   const [mode, setMode] = useState<"zip" | "asIs">(item.kind === "folder" && item.canZip ? "zip" : "asIs");
   const [check, setCheck] = useState<(NameCheck & { name: string; zip: boolean }) | null>(null);
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   const zip = item.kind === "folder" && mode === "zip";
-  const checking = check === null || check.name !== name || check.zip !== zip;
+  // What the owner typed with the file's extension, as the archive is checked and stored; a folder's zip suffix is added by the backend.
+  const fullName = name + extension;
+  const suffix = zip ? ".zip" : extension;
+  const checking = check === null || check.name !== fullName || check.zip !== zip;
   const invalid = check !== null && !checking && !check.valid;
   const taken = check !== null && !checking && check.valid && check.exists;
   // Only an archive of exactly this name may be replaced; a name taken by its twin alone must be changed.
@@ -40,28 +51,28 @@ export default function UploadDialog({ item, position, onDone, onWrongWords }: P
 
   useEffect(() => {
     if (name.trim() === "") {
-      setCheck({ ...UNCHECKED, name, zip });
+      setCheck({ ...UNCHECKED, name: fullName, zip });
       return;
     }
     let stale = false;
     const timer = setTimeout(() => {
       api
-        .checkName(name, zip)
-        .then((result) => !stale && setCheck({ ...result, name, zip }))
-        .catch(() => !stale && setCheck({ ...UNCHECKED, name, zip }));
+        .checkName(fullName, zip)
+        .then((result) => !stale && setCheck({ ...result, name: fullName, zip }))
+        .catch(() => !stale && setCheck({ ...UNCHECKED, name: fullName, zip }));
     }, NAME_DEBOUNCE_MS);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [name, zip]);
+  }, [name, fullName, zip]);
 
   /** Queues the upload; replacing an existing archive happens only through the explicit button. */
   async function upload() {
     setStarting(true);
     setFailure(null);
     try {
-      await api.startUpload({ path: item.path, name, zip, replace: replaceable });
+      await api.startUpload({ path: item.path, name: fullName, zip, replace: replaceable });
       onDone();
     } catch (error) {
       if (String(error) === WRONG_WORDS && onWrongWords) return onWrongWords();
@@ -93,7 +104,7 @@ export default function UploadDialog({ item, position, onDone, onWrongWords }: P
             <FormRow
               label={t("upload.nameLabel")}
               invalid={invalid || taken}
-              trailing={zip && <span className="shrink-0 text-muted-foreground">.zip</span>}
+              trailing={suffix && <span className="shrink-0 text-muted-foreground">{suffix}</span>}
             >
               <Input
                 id="upload-name"

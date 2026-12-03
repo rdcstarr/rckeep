@@ -58,8 +58,8 @@ interface Props {
   initial?: SavedConnection | null;
   /** True while a transfer is queued or running: a save refused for it is tried again once it ends. */
   transfersBusy?: boolean;
-  /** Why the address and bucket cannot change; when given, they are locked and only the keys are edited. */
-  lockNote?: string;
+  /** Locks the address and bucket of the saved connection, so only the keys are edited. */
+  locked?: boolean;
   /** Drawn at the left of Save's row, which is then there from the start, with Save waiting for values that work. */
   leading?: ReactNode;
   /** Focuses the first editable row when the form appears. */
@@ -73,7 +73,7 @@ interface Props {
 export default function ConnectionForm({
   initial,
   transfersBusy = false,
-  lockNote,
+  locked = false,
   leading,
   autoFocus = false,
   onConflict,
@@ -184,7 +184,7 @@ export default function ConnectionForm({
     extra: React.ComponentProps<typeof Input> = {},
     trailing?: React.ReactNode,
   ) {
-    const locked = lockNote !== undefined && (name === "address" || name === "bucket");
+    const fixed = locked && (name === "address" || name === "bucket");
     return (
       <FormRow label={label} invalid={marked.includes(name)} trailing={trailing}>
         <Input
@@ -196,9 +196,9 @@ export default function ConnectionForm({
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
-          readOnly={locked || status.kind === "saving"}
-          autoFocus={autoFocus && name === (lockNote !== undefined ? "accessKeyId" : "address")}
-          className={cn(ROW_INPUT, locked && "truncate text-muted-foreground")}
+          readOnly={fixed || status.kind === "saving"}
+          autoFocus={autoFocus && name === (locked ? "accessKeyId" : "address")}
+          className={cn(ROW_INPUT, fixed && "truncate text-muted-foreground")}
           {...extra}
         />
       </FormRow>
@@ -208,10 +208,15 @@ export default function ConnectionForm({
   return (
     <div className="flex flex-col gap-2">
       <FormGroup>
-        {row("address", t("connect.fields.address"), {
-          placeholder: t("connect.fields.addressPlaceholder"),
-          inputMode: "url",
-        })}
+        {row(
+          "address",
+          t("connect.fields.address"),
+          { placeholder: t("connect.fields.addressPlaceholder"), inputMode: "url" },
+          // Only a locked address is still the saved one, which is what the warning is about.
+          locked && initial?.plainHttp && (
+            <span className="shrink-0 text-xs text-muted-foreground">{t("connect.fields.notEncrypted")}</span>
+          ),
+        )}
         {row("bucket", t("connect.fields.bucket"), { placeholder: t("connect.fields.bucketPlaceholder") })}
         {row("accessKeyId", t("connect.fields.accessKeyId"))}
         {row(
@@ -230,8 +235,7 @@ export default function ConnectionForm({
           </Button>,
         )}
       </FormGroup>
-      {lockNote !== undefined && <p className="px-1 text-xs text-muted-foreground">{lockNote}</p>}
-      <StatusLine status={status} keysOnly={lockNote !== undefined} onRetry={() => setAttempt((count) => count + 1)} />
+      <StatusLine status={status} keysOnly={locked} onRetry={() => setAttempt((count) => count + 1)} />
       {(leading || saveable) && (
         <div className="flex items-center justify-between gap-3">
           {leading}
@@ -298,7 +302,8 @@ function StatusLine({ status, keysOnly, onRetry }: { status: Status; keysOnly: b
       {status.kind === "ok" && <CircleCheck className="mt-0.5 size-3.5 shrink-0" />}
       {problem && <CircleAlert className="mt-0.5 size-3.5 shrink-0" />}
       <div className="min-w-0 flex-1">
-        {status.kind === "idle" && t(keysOnly ? "connect.status.idleKeys" : "connect.status.idle")}
+        {/* The page that locks the address already tells how the keys are tested, above the box. */}
+        {status.kind === "idle" && !keysOnly && t("connect.status.idle")}
         {status.kind === "testing" && t("connect.status.testing")}
         {status.kind === "saving" && t("connect.status.saving")}
         {status.kind === "tested" && t("connect.status.tested")}

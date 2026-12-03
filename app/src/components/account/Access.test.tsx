@@ -289,7 +289,7 @@ test("each step puts the focus where the owner types next, also when the control
 
 test("the Google steps move the focus to their first control, and Back from the 24 words returns it to the six", async () => {
   launch("connect", {
-    account_google_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
+    account_oauth_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
     account_cancel: () => null,
   });
   render(<App />);
@@ -311,7 +311,7 @@ test("the Google steps move the focus to their first control, and Back from the 
 });
 
 test("while the browser holds the sign-in the focus is on Cancel", async () => {
-  launch("connect", { account_google_start: () => new Promise(() => {}) });
+  launch("connect", { account_oauth_start: () => new Promise(() => {}) });
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
 

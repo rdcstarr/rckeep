@@ -1,0 +1,45 @@
+{
+    "endpoint": "POST /v1/auth/github/result",
+    "examples": [
+        {
+            "name": "waiting",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "challenge": "<uuid>",
+                    "secret": "<b64u:32>",
+                    "appr_auth": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "state": "waiting",
+                    "mismatch": false,
+                    "tries_left": 5
+                }
+            }
+        },
+        {
+            "name": "invalid_challenge",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0"
+                },
+                "body": {
+                    "secret": "<b64u:32>",
+                    "challenge": "<uuid>",
+                    "appr_auth": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "invalid_challenge"
+                }
+            }
+        }
+    ]
+}

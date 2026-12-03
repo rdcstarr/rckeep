@@ -3,14 +3,22 @@ import { UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { FormGroup, FormRow, ROW_INPUT } from "@/components/FormGroup";
 import Screen from "@/components/Screen";
-import GoogleMark from "@/components/account/GoogleMark";
+import LegalLine from "@/components/account/LegalLine";
 import OwnServer, { ServerLine } from "@/components/account/OwnServer";
 import PasswordFields from "@/components/account/PasswordFields";
+import { OAUTH_MARKS } from "@/components/account/oauthMarks";
 import { StatusLine } from "@/components/account/StatusLine";
 import WordsInput, { wordsProblem } from "@/components/account/WordsInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { accountApi, type AccountState, type AccountStep } from "@/lib/accountApi";
+import {
+  OAUTH_PROVIDER_NAMES,
+  OAUTH_PROVIDERS,
+  accountApi,
+  type AccountState,
+  type AccountStep,
+  type OAuthProvider,
+} from "@/lib/accountApi";
 import { accountErrorText, isFloorRefusal, toAccountError } from "@/lib/accountErrors";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +38,7 @@ interface Props {
   banner?: ReactNode;
   /** Called with the step a command led to and the address it was for. */
   onStep: (step: AccountStep, email: string) => void;
-  onGoogle: () => void;
+  onOAuth: (provider: OAuthProvider) => void;
   /** Called when the service refuses this version of the app, so the update that fixes it can be looked for. */
   onUpgradeRequired: () => void;
   /** Called as a request is about to be sent; it answers, later, whether the screen still wants what comes back. */
@@ -39,7 +47,7 @@ interface Props {
   onCancel?: () => void;
 }
 
-/** The first screen of an account: email and password to sign in or create one, email and 24 words to recover one, with Google and an own server. */
+/** The first screen of an account: email and password to sign in or create one, email and 24 words to recover one, with the browser sign-ins and an own server. */
 export default function CredentialsForm({
   mode,
   onMode,
@@ -49,7 +57,7 @@ export default function CredentialsForm({
   heading,
   banner,
   onStep,
-  onGoogle,
+  onOAuth,
   onUpgradeRequired,
   onBegin,
   onCancel,
@@ -69,6 +77,7 @@ export default function CredentialsForm({
   const choosing = mode === "create";
   // Nothing is sent while a server is being asked: the one it would go to may be changing.
   const busy = sending || choosingServer;
+  const providers = OAUTH_PROVIDERS.filter((provider) => account[`${provider}Available`]);
   const ready =
     email !== "" && (mode === "recover" ? words.trim() !== "" : password !== "" && (!choosing || repeat === password));
 
@@ -255,19 +264,29 @@ export default function CredentialsForm({
           </Button>
         </div>
       </form>
-      {mode === "signIn" && account.googleAvailable && (
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          className="w-full gap-2"
-          disabled={busy}
-          onClick={onGoogle}
-        >
-          <GoogleMark />
-          {t("account.google.continue")}
-        </Button>
+      {mode === "signIn" && providers.length > 0 && (
+        // One group, closer to each other than to the form above.
+        <div className="flex flex-col gap-2">
+          {providers.map((provider) => {
+            const Mark = OAUTH_MARKS[provider];
+            return (
+              <Button
+                key={provider}
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full gap-2"
+                disabled={busy}
+                onClick={() => onOAuth(provider)}
+              >
+                <Mark />
+                {t("account.oauth.continue", { provider: OAUTH_PROVIDER_NAMES[provider] })}
+              </Button>
+            );
+          })}
+        </div>
       )}
+      {mode !== "recover" && lockedEmail === undefined && <LegalLine account={account} centered />}
       {lockedEmail === undefined ? (
         <OwnServer account={account} onAccount={onAccount} onBusy={setChoosingServer} disabled={busy} />
       ) : (

@@ -78,6 +78,7 @@ class ContractExamplesTest extends TestCase
         $this->vault();
         $this->google();
         $this->approvals();
+        $this->github();
 
         $directory = base_path('tests/contract');
         $files = $this->contract->files();
@@ -377,6 +378,74 @@ class ContractExamplesTest extends TestCase
         $this->api('POST', 'auth/google', $this->googleBody())->assertStatus(404);
         $this->example('POST auth/google', 'google_not_configured');
         config(['services.google.client_id' => 'test-client.apps.googleusercontent.com']);
+    }
+
+    /**
+     * Records and checks the examples of the GitHub endpoints.
+     */
+    private function github(): void
+    {
+        $this->api('GET', 'auth/github')->assertOk();
+        $this->example('GET auth/github', 'success');
+
+        $this->standInGitHub(['id' => 5001, 'emails' => [['email' => 'h1@own-domain.example', 'primary' => true, 'verified' => true]]]);
+        $this->api('POST', 'auth/github', $this->githubBody())->assertOk();
+        $this->example('POST auth/github', 'pending');
+
+        $account = $this->createAccount('h2@example.test');
+        $other = $this->createAccount('h3@example.test');
+        $this->standInGitHub(['id' => 5002]);
+        $this->api('PUT', 'account/github', $this->githubBody(['current_auth_key' => $this->bytes()]), $account['token'])->assertStatus(403);
+        $this->example('PUT account/github', 'invalid_credentials');
+        $this->api('PUT', 'account/github', $this->githubBody(['current_auth_key' => $account['auth_key']]), $account['token'])->assertOk();
+        $this->example('PUT account/github', 'success');
+        $this->api('PUT', 'account/github', $this->githubBody(['current_auth_key' => $account['auth_key']]), $account['token'])->assertStatus(409);
+        $this->example('PUT account/github', 'github_connected');
+        $this->api('PUT', 'account/github', $this->githubBody(['current_auth_key' => $other['auth_key']]), $other['token'])->assertStatus(409);
+        $this->example('PUT account/github', 'github_in_use');
+
+        $challenge = $this->api('POST', 'auth/github', $this->githubBody())->assertOk()->json();
+        $this->example('POST auth/github', 'challenge');
+        $poll = ['challenge' => $challenge['challenge'], 'secret' => $challenge['secret'], 'appr_auth' => $this->sixWords()['appr_auth']];
+        $this->api('POST', 'auth/github/result', $poll)->assertOk();
+        $this->example('POST auth/github/result', 'waiting');
+        $this->api('POST', 'auth/github/result', ['secret' => $this->bytes()] + $poll)->assertStatus(403);
+        $this->example('POST auth/github/result', 'invalid_challenge');
+        $body = ['challenge' => $challenge['challenge'], 'secret' => $challenge['secret']];
+        $this->api('POST', 'auth/github/recover', $body + ['rec_auth' => $this->bytes()])->assertStatus(403);
+        $this->example('POST auth/github/recover', 'invalid_credentials');
+        $this->api('POST', 'auth/github/recover', $body + ['rec_auth' => $account['rec_auth']])->assertOk();
+        $this->example('POST auth/github/recover', 'success');
+        $this->api('POST', 'auth/github/recover', $body + ['rec_auth' => $account['rec_auth']])->assertStatus(403);
+        $this->example('POST auth/github/recover', 'invalid_challenge');
+
+        $this->api('DELETE', 'account/github', ['current_auth_key' => $this->bytes()], $account['token'])->assertStatus(403);
+        $this->example('DELETE account/github', 'invalid_credentials');
+        $this->api('DELETE', 'account/github', ['current_auth_key' => $account['auth_key']], $account['token'])->assertOk();
+        $this->example('DELETE account/github', 'success');
+        $this->api('DELETE', 'account/github', ['current_auth_key' => $account['auth_key']], $account['token'])->assertStatus(409);
+        $this->example('DELETE account/github', 'github_not_connected');
+
+        $this->standInGitHub(['origin' => 'https://another-server.example']);
+        $this->api('POST', 'auth/github', $this->githubBody())->assertStatus(403);
+        $this->example('POST auth/github', 'github_refused');
+        $this->standInGitHub(['emails' => []]);
+        $this->api('POST', 'auth/github', $this->githubBody())->assertStatus(403);
+        $this->example('POST auth/github', 'github_no_email');
+        $this->standInGitHub(['token' => fn () => throw new ConnectionException('down')]);
+        $this->api('POST', 'auth/github', $this->githubBody())->assertStatus(503);
+        $this->example('POST auth/github', 'github_unreachable');
+        $this->standInGitHub();
+        $this->api('POST', 'auth/github', $this->githubBody(['redirect' => 'https://evil.example/cb']))->assertStatus(422);
+        $this->example('POST auth/github', 'invalid_redirect');
+        $this->api('POST', 'auth/github', ['code' => 'x'])->assertStatus(422);
+        $this->example('POST auth/github', 'validation_failed');
+        config(['services.github.client_id' => null]);
+        $this->api('GET', 'auth/github')->assertOk();
+        $this->example('GET auth/github', 'success_when_github_is_not_set_up');
+        $this->api('POST', 'auth/github', $this->githubBody())->assertStatus(404);
+        $this->example('POST auth/github', 'github_not_configured');
+        config(['services.github.client_id' => 'test-github-client']);
     }
 
     /**

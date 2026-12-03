@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import App from "@/App";
 import { RESEND_AFTER_MS } from "@/components/account/CodeStep";
 import SignInScreen from "@/components/account/SignInScreen";
-import { ACCOUNT_EVENT, GOOGLE_EVENT, type AccountState, type AccountStep } from "@/lib/accountApi";
+import { ACCOUNT_EVENT, OAUTH_EVENT, type AccountState, type AccountStep } from "@/lib/accountApi";
 import type { Stage } from "@/lib/api";
 import { accountState, signedIn, SIX_WORDS } from "@/test/account";
 import { mockBackend, type Handlers } from "@/test/backend";
@@ -42,7 +42,7 @@ afterEach(() => {
 
 test("the account changing to signed in before the Google answer arrives does not take the owner off the flow: the answer ends in the library and the flow is not cancelled", async () => {
   let account = accountState({ googleAvailable: true });
-  const calls = launch("connect", () => account, { account_google_start: () => APPROVAL });
+  const calls = launch("connect", () => account, { account_oauth_start: () => APPROVAL });
   render(<App />);
   await toApproval();
 
@@ -52,7 +52,7 @@ test("the account changing to signed in before the Google answer arrives does no
   });
   expect(screen.getByRole("heading", { name: "Approve this Mac" })).toBeTruthy();
   await act(async () => {
-    await emit(GOOGLE_EVENT, { step: "done", stage: "ready" } satisfies AccountStep);
+    await emit(OAUTH_EVENT, { step: "done", stage: "ready" } satisfies AccountStep);
   });
 
   expect(await screen.findByText("No archives")).toBeTruthy();
@@ -61,7 +61,7 @@ test("the account changing to signed in before the Google answer arrives does no
 
 test("the same order with a storage still to add ends on adding it, with no cancel", async () => {
   let account = accountState({ googleAvailable: true });
-  const calls = launch("connect", () => account, { account_google_start: () => APPROVAL });
+  const calls = launch("connect", () => account, { account_oauth_start: () => APPROVAL });
   render(<App />);
   await toApproval();
   account = signedIn();
@@ -70,7 +70,7 @@ test("the same order with a storage still to add ends on adding it, with no canc
   });
 
   await act(async () => {
-    await emit(GOOGLE_EVENT, { step: "done", stage: "connect" } satisfies AccountStep);
+    await emit(OAUTH_EVENT, { step: "done", stage: "connect" } satisfies AccountStep);
   });
 
   expect(await screen.findByRole("heading", { name: "Add your storage" })).toBeTruthy();
@@ -83,10 +83,10 @@ test("Google events that arrive outside a Google wait are ignored", async () => 
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
 
   await act(async () => {
-    await emit(GOOGLE_EVENT, { step: "done", stage: "ready" } satisfies AccountStep);
+    await emit(OAUTH_EVENT, { step: "done", stage: "ready" } satisfies AccountStep);
   });
   await act(async () => {
-    await emit(GOOGLE_EVENT, { code: "approval_ended" });
+    await emit(OAUTH_EVENT, { code: "approval_ended" });
   });
 
   expect(screen.getByRole("heading", { name: "Sign in to Rckeep" })).toBeTruthy();
@@ -107,7 +107,7 @@ test("a Google event arriving on the code step does not replace it", async () =>
   await screen.findByRole("heading", { name: "Check your email" });
 
   await act(async () => {
-    await emit(GOOGLE_EVENT, APPROVAL);
+    await emit(OAUTH_EVENT, APPROVAL);
   });
 
   expect(screen.getByRole("heading", { name: "Check your email" })).toBeTruthy();

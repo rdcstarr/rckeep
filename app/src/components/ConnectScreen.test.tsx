@@ -421,7 +421,7 @@ test("Use it anyway saves again with the owner's agreement, and editing a value 
   expect(saveAnswers(calls)).toEqual([false, true, false, true]);
 });
 
-test("settings say the saved storage is not reached over an encrypted connection only while that is so", async () => {
+test("settings mark the saved address as not encrypted only while that is so", async () => {
   const saved = { address: "http://192.168.1.20:9000", bucket: "archive", accessKeyId: "GK123", plainHttp: true };
   const dialog = () => (
     <Settings updater={NO_UPDATER} transfersBusy={false} open onClose={() => {}} onConnected={() => {}} {...ACCOUNT_PROPS} />
@@ -429,12 +429,12 @@ test("settings say the saved storage is not reached over an encrypted connection
   mockBackend({ saved_connection: () => saved });
   const { unmount } = render(dialog());
   await openPage("Storage");
-  expect(await screen.findByText("This storage is not reached over an encrypted connection.")).toBeTruthy();
+  expect(await screen.findByText("Not encrypted")).toBeTruthy();
   unmount();
 
   mockBackend({ saved_connection: () => ({ ...saved, address: "https://s3.example.com", plainHttp: false }) });
   render(dialog());
   await openPage("Storage");
   await screen.findByLabelText("Bucket");
-  expect(screen.queryByText("This storage is not reached over an encrypted connection.")).toBeNull();
+  expect(screen.queryByText("Not encrypted")).toBeNull();
 });

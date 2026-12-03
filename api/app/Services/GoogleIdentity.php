@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\ApiException;
 use App\Support\B64;
 use App\Support\Email;
+use App\Support\Loopback;
 use App\Support\Origin;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -72,7 +73,7 @@ class GoogleIdentity
             throw new ApiException(404, 'google_not_configured');
         }
 
-        if (! $this->isLoopback($redirect)) {
+        if (! Loopback::accepts($redirect)) {
             throw new ApiException(422, 'invalid_redirect');
         }
 
@@ -127,22 +128,5 @@ class GoogleIdentity
         $authoritative = $verified && (str_ends_with($email, '@gmail.com') || filled($claims['hd'] ?? null));
 
         return ['sub' => $claims['sub'], 'email' => $email, 'authoritative' => $authoritative];
-    }
-
-    /**
-     * Tells whether a redirect is the loopback address on a random port the app listens on.
-     *
-     * @param  string  $redirect  The redirect the Mac sent
-     * @return bool True for `http://127.0.0.1:<port>/...` and nothing else
-     */
-    private function isLoopback(string $redirect): bool
-    {
-        $url = parse_url($redirect);
-
-        return is_array($url)
-            && ($url['scheme'] ?? null) === 'http'
-            && ($url['host'] ?? null) === '127.0.0.1'
-            && isset($url['port']) && $url['port'] >= 1024
-            && ! isset($url['user']) && ! isset($url['pass']) && ! isset($url['fragment']);
     }
 }

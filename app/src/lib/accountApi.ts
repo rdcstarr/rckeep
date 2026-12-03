@@ -9,6 +9,15 @@ export interface AccountError {
   retryAfter?: number;
 }
 
+/** A provider the browser sign-in works with, as the commands name it. */
+export type OAuthProvider = "google" | "github";
+
+/** The providers in the order their buttons and rows are drawn. */
+export const OAUTH_PROVIDERS: OAuthProvider[] = ["google", "github"];
+
+/** How a provider is named on screen: a brand, spelled the same in every language. */
+export const OAUTH_PROVIDER_NAMES: Record<OAuthProvider, string> = { google: "Google", github: "GitHub" };
+
 /** Every failure an account command can end with. */
 export type AccountErrorCode =
   | "wrong_credentials" // email or password wrong
@@ -20,11 +29,12 @@ export type AccountErrorCode =
   | "password_too_short"
   | "password_too_guessable"
   | "registration_closed"
-  | "address_has_account" // a Google address whose account is not connected to Google
-  | "google_not_configured"
-  | "google_cancelled" // closed, refused or five minutes passed
-  | "google_failed"
-  | "google_in_use" // connected to another account
+  | "address_has_account" // the address has an account, which this sign-in is not connected to
+  | "oauth_not_configured"
+  | "oauth_cancelled" // closed, refused or five minutes passed
+  | "oauth_failed"
+  | "oauth_in_use" // connected to another account
+  | "github_no_email" // the GitHub account has no verified primary address
   | "approval_ended" // denied, expired or too many wrong words
   | "already_answered" // another Mac answered this request first
   | "session_ended"
@@ -69,8 +79,11 @@ export interface AccountState {
   hostedServer: boolean;
   /** Null until the service was asked. */
   googleAvailable: boolean | null;
+  /** Null until the service was asked. */
+  githubAvailable: boolean | null;
   hasPassword: boolean;
   googleConnected: boolean;
+  githubConnected: boolean;
   /** The session ended elsewhere: the archive works from the cache until the owner signs in again. */
   signInAgain: boolean;
   /** The service could not be reached the last time it was asked. */
@@ -85,7 +98,7 @@ export type AccountStep =
   | { step: "code"; email: string; server: string; purpose: "register" | "login" | "recover"; canResend: boolean } // type the mailed code; canResend is false when asking again would not help
   | { step: "words"; words: string[] } // show the account's 24 words, then ask three of them back
   | { step: "newPassword" } // recovery: choose the new password
-  | { step: "approval"; words: string[]; expiresInSeconds: number } // Google: six words to type on another Mac
+  | { step: "approval"; words: string[]; expiresInSeconds: number } // a browser sign-in: six words to type on another Mac
   | { step: "done"; stage: Stage }; // signed in; where the app goes next
 
 /**
@@ -113,8 +126,8 @@ export const ACCOUNT_EVENT = "account://changed";
 /** Emitted with `ApprovalRequest[]` when the waiting requests changed. */
 export const APPROVALS_EVENT = "account://approvals";
 
-/** Emitted with `AccountStep` or `AccountError` when a wait started by `googleStart` moves on by itself. */
-export const GOOGLE_EVENT = "account://google";
+/** Emitted with `AccountStep` or `AccountError` when a wait started by `oauthStart` moves on by itself. */
+export const OAUTH_EVENT = "account://oauth";
 
 /** The account commands. A rejected promise carries an `AccountError`. */
 export const accountApi = {
@@ -141,12 +154,14 @@ export const accountApi = {
   /** Leaves the flow under way and forgets everything it held. */
   cancel: () => invoke<void>("account_cancel"),
 
-  /** Opens the browser and waits; what follows comes as the result or through `GOOGLE_EVENT`. */
-  googleStart: () => invoke<AccountStep>("account_google_start"),
+  /** Opens the browser and waits; what follows comes as the result or through `OAUTH_EVENT`. */
+  oauthStart: (provider: OAuthProvider) => invoke<AccountStep>("account_oauth_start", { provider }),
   /** The account's 24 words instead of an approval on another Mac. */
-  googleUseWords: (words: string) => invoke<AccountStep>("account_google_use_words", { words }),
-  googleConnect: (password: string) => invoke<AccountState>("account_google_connect", { password }),
-  googleDisconnect: (password: string) => invoke<AccountState>("account_google_disconnect", { password }),
+  oauthUseWords: (words: string) => invoke<AccountStep>("account_oauth_use_words", { words }),
+  oauthConnect: (provider: OAuthProvider, password: string) =>
+    invoke<AccountState>("account_oauth_connect", { provider, password }),
+  oauthDisconnect: (provider: OAuthProvider, password: string) =>
+    invoke<AccountState>("account_oauth_disconnect", { provider, password }),
 
   approvals: () => invoke<ApprovalRequest[]>("account_approvals"),
   approve: (id: string, words: string) => invoke<void>("account_approve", { id, words }),
@@ -166,6 +181,6 @@ export const accountApi = {
     listen<AccountState>(ACCOUNT_EVENT, (event) => handler(event.payload)),
   onApprovals: (handler: (requests: ApprovalRequest[]) => void): Promise<UnlistenFn> =>
     listen<ApprovalRequest[]>(APPROVALS_EVENT, (event) => handler(event.payload)),
-  onGoogle: (handler: (next: AccountStep | AccountError) => void): Promise<UnlistenFn> =>
-    listen<AccountStep | AccountError>(GOOGLE_EVENT, (event) => handler(event.payload)),
+  onOAuth: (handler: (next: AccountStep | AccountError) => void): Promise<UnlistenFn> =>
+    listen<AccountStep | AccountError>(OAUTH_EVENT, (event) => handler(event.payload)),
 };

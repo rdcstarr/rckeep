@@ -6,9 +6,10 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rckeep_lib::account::flows::NewAccount;
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::account::wire::{
-    Approval, Challenge, ChallengeSecret, GoogleCode, GoogleOutcome, GoogleResult, Grant, Handle,
-    Item, ItemKind, Kdf, Token,
+    Approval, Challenge, ChallengeSecret, Grant, Handle, Item, ItemKind, Kdf, OAuthCode,
+    OAuthOutcome, OAuthResult, Token,
 };
 use rckeep_lib::account::{Client, Error, Expect, NewPassword};
 use rckeep_lib::keys::{AuthKey, RecoveryPhrase};
@@ -21,13 +22,18 @@ use super::mock::{Mock, Reply};
 const SERVER: &str = "https://keep.example.test";
 
 /// The files of the contract, which this crate must have a test for; a new one fails `every_file_of_the_contract_has_a_test`.
-const FILES: [&str; 23] = [
+const FILES: [&str; 29] = [
+    "delete-account-github",
     "delete-account-google",
     "delete-auth-approvals-id",
     "get-auth-approvals",
+    "get-auth-github",
     "get-auth-google",
     "get-health",
     "get-vault",
+    "post-auth-github-recover",
+    "post-auth-github-result",
+    "post-auth-github",
     "post-auth-google-recover",
     "post-auth-google-result",
     "post-auth-google",
@@ -41,6 +47,7 @@ const FILES: [&str; 23] = [
     "post-auth-register-start",
     "post-auth-register-verify",
     "post-auth-register",
+    "put-account-github",
     "put-account-google",
     "put-account-password",
     "put-auth-approvals-id",
@@ -74,6 +81,13 @@ fn expected(error: &str) -> &'static str {
         "google_connected" => "google_connected",
         "google_in_use" => "google_in_use",
         "google_not_connected" => "google_not_connected",
+        "github_not_configured" => "github_not_configured",
+        "github_refused" => "github_refused",
+        "github_unreachable" => "github_unreachable",
+        "github_no_email" => "github_no_email",
+        "github_connected" => "github_connected",
+        "github_in_use" => "github_in_use",
+        "github_not_connected" => "github_not_connected",
         "validation_failed"
         | "unsupported_media_type"
         | "precondition_required"
@@ -218,12 +232,22 @@ pub fn approval() -> Approval {
 }
 
 /// What the browser part of Google sign-in hands over, in the shape the contract uses.
-pub fn google_code() -> GoogleCode<'static> {
-    GoogleCode {
+pub fn google_code() -> OAuthCode<'static> {
+    OAuthCode::Google {
         code: "authorization-code",
         verifier: "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
         redirect: "http://127.0.0.1:51234/callback",
         nonce: "nonce-1",
+        name: "New Mac",
+    }
+}
+
+/// What the browser part of GitHub sign-in hands over, in the shape the contract uses.
+pub fn github_code() -> OAuthCode<'static> {
+    OAuthCode::GitHub {
+        code: "authorization-code",
+        seed: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        redirect: "http://127.0.0.1:51234/callback",
         name: "New Mac",
     }
 }
@@ -453,9 +477,10 @@ async fn the_vault_lists_items_and_tombstones() {
         (
             one.account.email.as_str(),
             one.account.has_password,
-            one.account.google
+            one.account.google,
+            one.account.github
         ),
-        ("vault@example.test", true, false)
+        ("vault@example.test", true, false, false)
     );
     let items = &ok(&played, "success_with_a_tombstone").items;
     assert_eq!(items.len(), 3);
@@ -575,10 +600,9 @@ async fn an_approval_is_denied() {
 
 #[tokio::test]
 async fn google_is_there_or_not() {
-    let played = exercise(
-        "get-auth-google",
-        |c| async move { c.google_client_id().await },
-    )
+    let played = exercise("get-auth-google", |c| async move {
+        c.oauth_client_id(Provider::Google).await
+    })
     .await;
     assert_eq!(
         ok(&played, "success").as_deref(),
@@ -590,18 +614,18 @@ async fn google_is_there_or_not() {
 #[tokio::test]
 async fn a_google_code_becomes_one_of_three_outcomes_or_a_refusal() {
     let played = exercise("post-auth-google", |c| async move {
-        c.google_exchange(&google_code()).await
+        c.oauth_exchange(&google_code()).await
     })
     .await;
     assert!(
-        matches!(ok(&played, "registration"), GoogleOutcome::Registration { email, .. } if email == "g2@gmail.com")
+        matches!(ok(&played, "registration"), OAuthOutcome::Registration { email, .. } if email == "g2@gmail.com")
     );
     assert!(
-        matches!(ok(&played, "pending"), GoogleOutcome::Pending { email, .. } if email == "g3@own-domain.example")
+        matches!(ok(&played, "pending"), OAuthOutcome::Pending { email, .. } if email == "g3@own-domain.example")
     );
     assert!(matches!(
         ok(&played, "challenge"),
-        GoogleOutcome::Challenge {
+        OAuthOutcome::Challenge {
             expires_in: 600,
             ..
         }
@@ -627,7 +651,8 @@ async fn a_google_code_becomes_one_of_three_outcomes_or_a_refusal() {
 #[tokio::test]
 async fn a_google_challenge_waits_is_approved_or_ends() {
     let played = exercise("post-auth-google-result", |c| async move {
-        c.google_result(
+        c.oauth_result(
+            Provider::Google,
             &Challenge::new(new_id().hyphenated().to_string()),
             &ChallengeSecret::new(b64(32)),
             &key(),
@@ -637,24 +662,24 @@ async fn a_google_challenge_waits_is_approved_or_ends() {
     .await;
     assert!(matches!(
         ok(&played, "waiting"),
-        GoogleResult::Waiting {
+        OAuthResult::Waiting {
             mismatch: false,
             tries_left: 5
         }
     ));
     assert!(matches!(
         ok(&played, "waiting_after_words_that_did_not_match"),
-        GoogleResult::Waiting {
+        OAuthResult::Waiting {
             mismatch: true,
             tries_left: 4
         }
     ));
     assert!(
-        matches!(ok(&played, "approved"), GoogleResult::Approved { ciphertext, .. } if ciphertext.as_bytes().len() == 73)
+        matches!(ok(&played, "approved"), OAuthResult::Approved { ciphertext, .. } if ciphertext.as_bytes().len() == 73)
     );
     assert!(matches!(
         ok(&played, "ended"),
-        GoogleResult::Ended {
+        OAuthResult::Ended {
             reason: rckeep_lib::account::wire::EndedReason::Denied
         }
     ));
@@ -667,7 +692,8 @@ async fn a_google_challenge_waits_is_approved_or_ends() {
 #[tokio::test]
 async fn a_google_challenge_opens_with_the_words() {
     let played = exercise("post-auth-google-recover", |c| async move {
-        c.google_recover(
+        c.oauth_recover(
+            Provider::Google,
             &Challenge::new(new_id().hyphenated().to_string()),
             &ChallengeSecret::new(b64(32)),
             &key(),
@@ -685,7 +711,7 @@ async fn a_google_challenge_opens_with_the_words() {
 #[tokio::test]
 async fn google_is_connected() {
     let played = exercise("put-account-google", |c| async move {
-        c.connect_google(&token(), &key(), &google_code()).await
+        c.connect_oauth(&token(), &key(), &google_code()).await
     })
     .await;
     assert_eq!(
@@ -698,12 +724,128 @@ async fn google_is_connected() {
 #[tokio::test]
 async fn google_is_disconnected() {
     let played = exercise("delete-account-google", |c| async move {
-        c.disconnect_google(&token(), &key()).await
+        c.disconnect_oauth(Provider::Google, &token(), &key()).await
     })
     .await;
     assert_eq!(
         refused(&played, "google_not_connected").code(),
         "google_not_connected"
+    );
+}
+
+#[tokio::test]
+async fn github_is_there_or_not() {
+    let played = exercise("get-auth-github", |c| async move {
+        c.oauth_client_id(Provider::GitHub).await
+    })
+    .await;
+    assert_eq!(
+        ok(&played, "success").as_deref(),
+        Some("test-github-client")
+    );
+    assert_eq!(ok(&played, "success_when_github_is_not_set_up"), &None);
+}
+
+#[tokio::test]
+async fn a_github_code_becomes_a_challenge_or_a_pending_handle_or_a_refusal() {
+    let played = exercise("post-auth-github", |c| async move {
+        c.oauth_exchange(&github_code()).await
+    })
+    .await;
+    assert!(
+        matches!(ok(&played, "pending"), OAuthOutcome::Pending { email, .. } if email == "h1@own-domain.example")
+    );
+    assert!(matches!(
+        ok(&played, "challenge"),
+        OAuthOutcome::Challenge {
+            expires_in: 600,
+            ..
+        }
+    ));
+    for code in [
+        "github_refused",
+        "github_no_email",
+        "github_unreachable",
+        "github_not_configured",
+    ] {
+        assert_eq!(refused(&played, code).code(), code);
+    }
+    assert_eq!(
+        refused(&played, "invalid_redirect").code(),
+        "request_rejected"
+    );
+}
+
+#[tokio::test]
+async fn a_github_challenge_waits_is_approved_or_ends() {
+    let played = exercise("post-auth-github-result", |c| async move {
+        c.oauth_result(
+            Provider::GitHub,
+            &Challenge::new(new_id().hyphenated().to_string()),
+            &ChallengeSecret::new(b64(32)),
+            &key(),
+        )
+        .await
+    })
+    .await;
+    assert!(matches!(
+        ok(&played, "waiting"),
+        OAuthResult::Waiting {
+            mismatch: false,
+            tries_left: 5
+        }
+    ));
+    assert_eq!(
+        refused(&played, "invalid_challenge").code(),
+        "invalid_challenge"
+    );
+}
+
+#[tokio::test]
+async fn a_github_challenge_opens_with_the_words() {
+    let played = exercise("post-auth-github-recover", |c| async move {
+        c.oauth_recover(
+            Provider::GitHub,
+            &Challenge::new(new_id().hyphenated().to_string()),
+            &ChallengeSecret::new(b64(32)),
+            &key(),
+        )
+        .await
+    })
+    .await;
+    assert_eq!(ok(&played, "success").recovery_slot.as_bytes().len(), 73);
+    assert_eq!(
+        refused(&played, "invalid_credentials").code(),
+        "wrong_credentials"
+    );
+    assert_eq!(
+        refused(&played, "invalid_challenge").code(),
+        "invalid_challenge"
+    );
+}
+
+#[tokio::test]
+async fn github_is_connected() {
+    let played = exercise("put-account-github", |c| async move {
+        c.connect_oauth(&token(), &key(), &github_code()).await
+    })
+    .await;
+    assert_eq!(
+        refused(&played, "github_connected").code(),
+        "github_connected"
+    );
+    assert_eq!(refused(&played, "github_in_use").code(), "github_in_use");
+}
+
+#[tokio::test]
+async fn github_is_disconnected() {
+    let played = exercise("delete-account-github", |c| async move {
+        c.disconnect_oauth(Provider::GitHub, &token(), &key()).await
+    })
+    .await;
+    assert_eq!(
+        refused(&played, "github_not_connected").code(),
+        "github_not_connected"
     );
 }
 
@@ -840,7 +982,7 @@ async fn an_answer_that_names_another_state_is_not_taken() {
         mock.arm(stem, Reply::json(200, &format!(r#"{{"status":"{word}"}}"#)));
         assert_eq!(
             client
-                .connect_google(&token(), &key, &google_code())
+                .connect_oauth(&token(), &key, &google_code())
                 .await
                 .unwrap_err()
                 .code(),
@@ -855,7 +997,7 @@ async fn an_answer_that_names_another_state_is_not_taken() {
         );
         assert_eq!(
             client
-                .disconnect_google(&token(), &key)
+                .disconnect_oauth(Provider::Google, &token(), &key)
                 .await
                 .unwrap_err()
                 .code(),
@@ -970,7 +1112,7 @@ async fn an_approval_id_that_is_not_a_uuid_never_reaches_a_path() {
 
 #[test]
 fn wrapped_and_sealed_bytes_are_never_printed() {
-    use rckeep_lib::account::wire::{GoogleRecovered, LoggedIn, Recovered, Sealed};
+    use rckeep_lib::account::wire::{LoggedIn, OAuthRecovered, Recovered, Sealed};
     // The bytes 201, 202, ... would show in Debug as decimal numbers if a derived Debug printed them.
     let bytes = URL_SAFE_NO_PAD.encode((201u8..=240).collect::<Vec<_>>());
     let id = "00000000-0000-0000-0000-000000000000";
@@ -979,8 +1121,8 @@ fn wrapped_and_sealed_bytes_are_never_printed() {
         format!("{:?}", serde_json::from_str::<Sealed>(&format!(r#""{bytes}""#)).unwrap()),
         format!("{:?}", serde_json::from_str::<LoggedIn>(&format!(r#"{{"token":"{token}","account_id":"{id}","kdf":{{"m":262144,"t":3,"p":4}},"password_slot":"{bytes}"}}"#)).unwrap()),
         format!("{:?}", serde_json::from_str::<Recovered>(&format!(r#"{{"account_id":"{id}","recovery_slot":"{bytes}","grant":"{}","expires_in":600}}"#, "g".repeat(30))).unwrap()),
-        format!("{:?}", serde_json::from_str::<GoogleRecovered>(&format!(r#"{{"account_id":"{id}","recovery_slot":"{bytes}","token":"{token}"}}"#)).unwrap()),
-        format!("{:?}", serde_json::from_str::<GoogleResult>(&format!(r#"{{"state":"approved","ciphertext":"{bytes}","token":"{token}","account_id":"{id}"}}"#)).unwrap()),
+        format!("{:?}", serde_json::from_str::<OAuthRecovered>(&format!(r#"{{"account_id":"{id}","recovery_slot":"{bytes}","token":"{token}"}}"#)).unwrap()),
+        format!("{:?}", serde_json::from_str::<OAuthResult>(&format!(r#"{{"state":"approved","ciphertext":"{bytes}","token":"{token}","account_id":"{id}"}}"#)).unwrap()),
         format!("{:?}", Item { id: uuid::Uuid::nil(), ciphertext: (201u8..=240).collect(), ..item(1, false) }),
     ];
     for text in &shown {
@@ -1039,8 +1181,8 @@ async fn a_lifetime_the_service_names_is_a_whole_number_or_nothing() {
             .unwrap();
         assert_eq!(recovered.expires_in.to_string(), seconds);
         mock.arm("post-auth-google", reply("post-auth-google", "challenge"));
-        match client.google_exchange(&google_code()).await.unwrap() {
-            GoogleOutcome::Challenge { expires_in, .. } => {
+        match client.oauth_exchange(&google_code()).await.unwrap() {
+            OAuthOutcome::Challenge { expires_in, .. } => {
                 assert_eq!(expires_in.to_string(), seconds)
             }
             other => panic!("{other:?}"),
@@ -1086,7 +1228,7 @@ async fn a_lifetime_the_service_names_is_a_whole_number_or_nothing() {
         );
         assert_eq!(
             client
-                .google_exchange(&google_code())
+                .oauth_exchange(&google_code())
                 .await
                 .unwrap_err()
                 .code(),
@@ -1114,7 +1256,7 @@ async fn an_address_longer_than_an_address_can_be_is_a_malformed_answer() {
                 "post-auth-google",
                 Reply::example("post-auth-google", name).with("/email", email.as_str()),
             );
-            let outcome = client.google_exchange(&google_code()).await;
+            let outcome = client.oauth_exchange(&google_code()).await;
             assert_eq!(outcome.is_ok(), accepted, "{name}");
             if let Err(error) = outcome {
                 assert_eq!(error.code(), "malformed_answer");

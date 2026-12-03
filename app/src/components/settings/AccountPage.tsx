@@ -3,12 +3,19 @@ import { useTranslation } from "react-i18next";
 import { FormGroup } from "@/components/FormGroup";
 import AccountRow from "@/components/settings/AccountRow";
 import ChangePasswordDialog from "@/components/account/ChangePasswordDialog";
-import GoogleDialog from "@/components/account/GoogleDialog";
-import GoogleMark from "@/components/account/GoogleMark";
 import LogOutOthersAlert from "@/components/account/LogOutOthersAlert";
+import OAuthDialog from "@/components/account/OAuthDialog";
+import { OAUTH_MARKS } from "@/components/account/oauthMarks";
 import { StatusLine } from "@/components/account/StatusLine";
 import { Button } from "@/components/ui/button";
-import { accountApi, type AccountNotice, type AccountState } from "@/lib/accountApi";
+import {
+  OAUTH_PROVIDER_NAMES,
+  OAUTH_PROVIDERS,
+  accountApi,
+  type AccountNotice,
+  type AccountState,
+  type OAuthProvider,
+} from "@/lib/accountApi";
 import { accountErrorText, toAccountError } from "@/lib/accountErrors";
 import type { SignInPurpose } from "@/components/account/SignInScreen";
 import { serverName } from "@/lib/serverName";
@@ -26,11 +33,13 @@ interface Props {
   onLogOut: () => void;
 }
 
-/** The Account page of Settings: who is signed in, the password, Google, the other Macs, everything the account has to say, and Log out at the foot. */
+/** The Account page of Settings: who is signed in, the password, the connected Google and GitHub accounts, the other Macs, everything the account has to say, and Log out at the foot. */
 export default function AccountPage({ account, transfersBusy, loggingOutAsk, onAccount, onSignIn, onLogOut }: Props) {
   const { t } = useTranslation();
   const [changing, setChanging] = useState(false);
-  const [google, setGoogle] = useState<"connect" | "disconnect" | null>(null);
+  // The provider of the dialog last opened, which stays while the dialog closes.
+  const [oauthProvider, setOAuthProvider] = useState<OAuthProvider>("google");
+  const [oauthAction, setOAuthAction] = useState<"connect" | "disconnect" | null>(null);
   const [loggingOutOthers, setLoggingOutOthers] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -68,7 +77,13 @@ export default function AccountPage({ account, transfersBusy, loggingOutAsk, onA
     className: on ? "opacity-40" : undefined,
   });
 
-  const showGoogle = account.googleAvailable || account.googleConnected;
+  /** Opens the connect or disconnect dialog of `provider`. */
+  function openOAuth(provider: OAuthProvider, action: "connect" | "disconnect") {
+    opening(() => {
+      setOAuthProvider(provider);
+      setOAuthAction(action);
+    });
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -107,43 +122,51 @@ export default function AccountPage({ account, transfersBusy, loggingOutAsk, onA
             )
           }
         />
-        {showGoogle && (
-          <AccountRow
-            title={t("account.settings.google")}
-            status={t(
-              account.googleConnected
-                ? account.hasPassword
-                  ? "account.settings.googleConnected"
-                  : "account.settings.googleConnectedNoPassword"
-                : "account.settings.googleNot",
-            )}
-            action={
-              account.googleConnected ? (
-                <Button
-                  variant="outline"
-                  {...(account.hasPassword
-                    ? waiting(inert)
-                    : {
-                        "aria-disabled": true,
-                        caption: t("account.settings.googleNeedsPassword"),
-                        className: "opacity-40",
-                      })}
-                  onClick={() => account.hasPassword && !inert && opening(() => setGoogle("disconnect"))}
-                >
-                  {t("account.google.disconnect")}
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  {...waiting(inert)}
-                  onClick={() => !inert && opening(() => setGoogle("connect"))}
-                >
-                  <GoogleMark />
-                  {t("account.google.connect")}
-                </Button>
-              )
-            }
-          />
+        {OAUTH_PROVIDERS.filter((provider) => account[`${provider}Available`] || account[`${provider}Connected`]).map(
+          (provider) => {
+            const Mark = OAUTH_MARKS[provider];
+            const values = { provider: OAUTH_PROVIDER_NAMES[provider] };
+            const connected = account[`${provider}Connected`];
+            return (
+              <AccountRow
+                key={provider}
+                title={OAUTH_PROVIDER_NAMES[provider]}
+                status={t(
+                  connected
+                    ? account.hasPassword
+                      ? "account.settings.connected"
+                      : "account.settings.connectedNoPassword"
+                    : "account.settings.notConnected",
+                )}
+                action={
+                  connected ? (
+                    <Button
+                      variant="outline"
+                      {...(account.hasPassword
+                        ? waiting(inert)
+                        : {
+                            "aria-disabled": true,
+                            caption: t("account.settings.needsPassword"),
+                            className: "opacity-40",
+                          })}
+                      onClick={() => account.hasPassword && !inert && openOAuth(provider, "disconnect")}
+                    >
+                      {t("account.oauth.disconnect", values)}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      {...waiting(inert)}
+                      onClick={() => !inert && openOAuth(provider, "connect")}
+                    >
+                      <Mark />
+                      {t("account.oauth.connect", values)}
+                    </Button>
+                  )
+                }
+              />
+            );
+          },
         )}
         <AccountRow
           title={t("account.settings.others")}
@@ -184,7 +207,7 @@ export default function AccountPage({ account, transfersBusy, loggingOutAsk, onA
       <ChangePasswordDialog
         open={changing}
         email={account.email ?? ""}
-        googleConnected={account.googleConnected}
+        connected={account.googleConnected || account.githubConnected}
         onChanged={(next) => {
           onAccount(next);
           setChanging(false);
@@ -192,15 +215,20 @@ export default function AccountPage({ account, transfersBusy, loggingOutAsk, onA
         }}
         onClose={() => setChanging(false)}
       />
-      <GoogleDialog
-        action={google}
+      <OAuthDialog
+        provider={oauthProvider}
+        action={oauthAction}
         email={account.email ?? ""}
         onDone={(next) => {
           onAccount(next);
-          setDone(t(google === "connect" ? "account.settings.googleDone" : "account.settings.googleGone"));
-          setGoogle(null);
+          setDone(
+            t(oauthAction === "connect" ? "account.settings.providerConnected" : "account.settings.providerDisconnected", {
+              provider: OAUTH_PROVIDER_NAMES[oauthProvider],
+            }),
+          );
+          setOAuthAction(null);
         }}
-        onClose={() => setGoogle(null)}
+        onClose={() => setOAuthAction(null)}
       />
       <LogOutOthersAlert
         open={loggingOutOthers}
@@ -209,7 +237,7 @@ export default function AccountPage({ account, transfersBusy, loggingOutAsk, onA
           if (ok) setDone(t("account.settings.othersDone"));
         }}
       />
-      <div className="mt-2 border-t pt-4">
+      <div className="mt-2">
         {/* Like Update, it waits for the transfers by staying inert, keeping its pointer events so the caption can say why. */}
         <Button
           variant="destructive"

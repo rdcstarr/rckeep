@@ -41,14 +41,25 @@ interface Props<T extends SortableRow> {
 }
 
 /** The column header row of a Finder list: 28pt, a hairline under it, thin separators between columns, the sorted one in semibold. */
-function ListHeader({ keys, sort, onSort }: { keys: SortKey[]; sort?: Sort; onSort?: (key: SortKey) => void }) {
+function ListHeader({
+  keys,
+  sort,
+  onSort,
+  scrollbar = 0,
+}: {
+  keys: SortKey[];
+  sort?: Sort;
+  onSort?: (key: SortKey) => void;
+  /** The width the rows' scrollbar takes from them, left free at the header's end so its columns stay over theirs. */
+  scrollbar?: number;
+}) {
   const { t } = useTranslation();
   const withDate = keys.includes("uploaded");
   const cell = "relative flex h-full items-center px-2 before:absolute before:top-1/2 before:left-0 before:h-3.5 before:w-px before:-translate-y-1/2 before:bg-border";
 
   return (
     <div className="shrink-0 border-b px-2">
-      <div role="row" className={cn(columns(withDate), "h-7 pr-0 pl-2")}>
+      <div role="row" className={cn(columns(withDate), "h-7 pl-2")} style={{ paddingRight: scrollbar }}>
         <span />
         {keys.map((key, index) => {
           const active = sort?.key === key;
@@ -95,21 +106,27 @@ function ListHeader({ keys, sort, onSort }: { keys: SortKey[]; sort?: Sort; onSo
   );
 }
 
-/** Counts how many extra striped rows fit below the last row, so the stripes run to the bottom of the list area. */
-function useFillerRows(rowCount: number) {
+/** Measures the list area: how many extra striped rows fit below the last row, and how wide its scrollbar is. */
+function useListArea(rowCount: number) {
   const ref = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
+  const [scrollbar, setScrollbar] = useState(0);
 
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setHeight(element.clientHeight));
+    // A scrollbar that takes room (a mouse, or "Always" in the Mac's settings) narrows the rows but not the header above them.
+    const measure = () => {
+      setHeight(element.clientHeight);
+      setScrollbar(element.offsetWidth - element.clientWidth);
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
-    setHeight(element.clientHeight);
+    measure();
     return () => observer.disconnect();
   }, []);
 
-  return { ref, fillers: Math.max(0, Math.ceil(height / ROW_HEIGHT) - rowCount) };
+  return { ref, fillers: Math.max(0, Math.ceil(height / ROW_HEIGHT) - rowCount), scrollbar };
 }
 
 /** Rows in the manner of Finder's list view: 20pt rows, stripes and selection that share one inset rounded shape, stripes down to the bottom. */
@@ -117,7 +134,7 @@ export default function FileList<T extends SortableRow>({ rows, selected, sort, 
   const { t, i18n } = useTranslation();
   const windowFocused = useWindowFocus();
   const withDate = keys.includes("uploaded");
-  const { ref, fillers } = useFillerRows(rows.length);
+  const { ref, fillers, scrollbar } = useListArea(rows.length);
 
   /** Arrows move the selection, Enter activates and Space previews the focused row. */
   function onKeyDown(event: React.KeyboardEvent<HTMLElement>, row: T) {
@@ -145,17 +162,17 @@ export default function FileList<T extends SortableRow>({ rows, selected, sort, 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ListHeader keys={keys} sort={sort} onSort={onSort} />
+      <ListHeader keys={keys} sort={sort} onSort={onSort} scrollbar={scrollbar} />
       <div
         ref={ref}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-1"
         // A press on the empty space below the rows, or Escape inside the list, clears the selection.
         onClick={(event) => event.target === event.currentTarget && onSelect(null)}
         onKeyDown={(event) => {
           if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) onSelect(null);
         }}
       >
-        <ul role="listbox" aria-label={t("library.list")}>
+        <ul role="listbox" aria-label={t("library.list")} className="shrink-0">
           {rows.map((row, index) => {
             const isSelected = row.name === selected;
             const active = isSelected && windowFocused;
@@ -199,11 +216,14 @@ export default function FileList<T extends SortableRow>({ rows, selected, sort, 
             );
           })}
         </ul>
-        {Array.from({ length: fillers }, (_, index) => (
-          <div key={index} aria-hidden className="pointer-events-none h-5 px-2">
-            <div className={cn("h-full rounded-[5px]", (rows.length + index) % 2 === 1 && "bg-alt-row")} />
-          </div>
-        ))}
+        {/* The fillers take only the space left under the rows and cut the last stripe, so they never make the list scroll. */}
+        <div aria-hidden className="pointer-events-none min-h-0 flex-1 overflow-hidden">
+          {Array.from({ length: fillers }, (_, index) => (
+            <div key={index} className="h-5 px-2">
+              <div className={cn("h-full rounded-[5px]", (rows.length + index) % 2 === 1 && "bg-alt-row")} />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -216,7 +236,7 @@ export function FileListSkeleton({ withDate = true }: { withDate?: boolean }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ListHeader keys={withDate ? ["name", "uploaded", "size"] : ["name", "size"]} />
-      <ul aria-busy="true" aria-label={t("library.list")}>
+      <ul aria-busy="true" aria-label={t("library.list")} className="pt-1">
         {Array.from({ length: 8 }, (_, index) => (
           <li key={index} className="h-5 px-2">
             <div className={cn(columns(withDate), "h-full rounded-[5px] pl-2", index % 2 === 1 && "bg-alt-row")}>

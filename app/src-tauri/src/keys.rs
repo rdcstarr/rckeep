@@ -134,6 +134,12 @@ pub fn google_nonce(server: &str, seed: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(fields))
 }
 
+/// The PKCE verifier a GitHub sign-in for `server` is made with, which that server computes again from the same `seed`.
+pub fn github_verifier(server: &str, seed: &str) -> String {
+    let fields = length_prefixed(&[b"ck1/github", server.as_bytes(), seed.as_bytes()]);
+    URL_SAFE_NO_PAD.encode(Sha256::digest(fields))
+}
+
 /// Whether `character` may be in an address: a letter, a mark, a digit, or one of the signs a name may hold.
 fn is_of_address(character: char) -> bool {
     // Letters and marks that draw nothing are no part of one at its ends.
@@ -1237,6 +1243,15 @@ mod tests {
                 google_nonce(&vector["server"], &vector["seed"]),
                 vector["nonce"]
             );
+        }
+    }
+
+    #[test]
+    fn github_is_asked_with_the_verifier_the_service_computes() {
+        for vector in vectors("github-verifiers.json") {
+            let verifier = github_verifier(&vector["server"], &vector["seed"]);
+            assert_eq!(verifier, vector["verifier"]);
+            assert_eq!(verifier.len(), 43);
         }
     }
 

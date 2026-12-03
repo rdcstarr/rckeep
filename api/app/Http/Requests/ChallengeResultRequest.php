@@ -5,9 +5,9 @@ namespace App\Http\Requests;
 use App\Rules\Base64Url;
 
 /**
- * Opening a Google challenge with the account's 24 words instead of an approval.
+ * The new Mac asking what became of its challenge, with the proof of the words it shows.
  */
-class GoogleRecoverRequest extends ApiRequest
+class ChallengeResultRequest extends ApiRequest
 {
     /**
      * Names the members that hold a UUID.
@@ -29,7 +29,7 @@ class GoogleRecoverRequest extends ApiRequest
         return [
             'challenge' => ['required', 'uuid'],
             'secret' => ['required', new Base64Url(32)],
-            'rec_auth' => ['required', new Base64Url(32)],
+            'appr_auth' => ['required', new Base64Url(32)],
         ];
     }
 }

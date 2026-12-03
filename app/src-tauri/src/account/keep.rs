@@ -77,6 +77,7 @@ pub fn account_of(
     words: &str,
     has_password: bool,
     google_connected: bool,
+    github_connected: bool,
 ) -> Account {
     Account {
         server: server.to_string(),
@@ -87,5 +88,6 @@ pub fn account_of(
         words: words.to_string(),
         has_password,
         google_connected,
+        github_connected,
     }
 }

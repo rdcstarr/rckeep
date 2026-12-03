@@ -105,9 +105,9 @@ The right-click menu (the only way in; there is no visible menu icon, and the to
 Delete) shows only what applies: Open or Preview, Download, Rename…, Convert to folder (zip archives) or Convert
 to zip (folders and other files), then Delete behind a separator. Return keeps opening.
 
-Rename is Finder's inline edit: the name cell becomes a text field with the name selected (a file's extension left
-out), a live rule and clash check, Return to confirm, Escape or losing focus to cancel, an unchanged name does
-nothing. An invalid name gets a red ring and the rule in a small caption under the field; a taken one "This name
+Rename is Finder's inline edit: the name cell becomes a text field as wide as its text with the name selected; a
+file's extension follows it in secondary text and cannot be edited. A live rule and clash check, Return to
+confirm, Escape or losing focus to cancel, an unchanged name does nothing. An invalid name gets a red ring and the rule in a small caption under the field; a taken one "This name
 already exists". Convert is a macOS alert explaining the steps and the free space needed (twice the size), Cancel
 as the default; "not enough space" and "already exists" appear as its red error line. Renames and conversions are
 transfers: the popover says "Renaming…", and for a conversion "Converting: downloading / zipping / unpacking /
@@ -169,7 +169,9 @@ replacing the check button, or a red error line).
 Safari's downloads popover: a 320px popover under the toolbar button (opens by itself when a transfer is
 queued, closes on an outside click). Each row has a 32px icon, the name, a 4px accent bar, a 11px
 status line ("12.4 GB of 482 GB — 56 min left", "Uploaded and verified" with a green check, or the
-error in red) and a small circular stop button. "Clear list" at the bottom once anything has finished.
+error in red) and a small circular stop button. "Clear list" at the bottom once anything has finished. The bar
+never slides back: a waiting transfer shows it empty, each step that moves data starts its own, and the check,
+which has no byte count, keeps it full and gently pulsing, as the toolbar ring does.
 
 ## Buttons and fields
 
@@ -218,27 +220,31 @@ subtitle, then the form. The window keeps the 52px toolbar with only the app nam
 ## Account
 
 The same setup-assistant shape as the onboarding screens; nothing new is drawn. Sign in, Create account and Forgot password are one screen
-that changes (`CredentialsForm`), followed by the mailed code, the words, the new password and the Google steps; each is a `Screen` with a
+that changes (`CredentialsForm`), followed by the mailed code, the words, the new password and the browser sign-in steps; each is a `Screen` with a
 56px line icon, a title, a subtitle and a grouped box.
 
 - **Sign in** (`UserRound`): one grouped box with Email and Password (show/hide in the row), a link "Forgot password?" under it, Create account
-  (normal) and Sign in (default) on one line, then "Continue with Google" as a full-width normal button (only when the service has it) and an
+  (normal) and Sign in (default) on one line, then "Continue with Google" and under it "Continue with GitHub", full-width normal buttons with their marks (each only when
+  the service has it), and an
   "Own server" disclosure (a chevron and 11px secondary text; the address row, one status line saying
   which server is used, and the way back to the hosted one). Create asks the password twice, says the floor in one 11px line (at least 14
   characters, no short or guessable passwords) and offers "Generate a passphrase": both rows are filled and the phrase is shown once in a
-  grouped box with Copy. Forgot password asks Email and the 24 words in one text field.
+  grouped box with Copy. Forgot password asks Email and the 24 words in one text field. For the hosted service, Sign in and Create end with
+  one 11px secondary line, centred above "Own server", saying that an account means accepting the Terms of Use and having read the Privacy
+  Policy, each a link button that opens its rckeep.com page in the browser; there is no checkbox.
 - **Code** (`Mail`): one centred field, 17px tabular digits spaced out, that takes a paste; Send again is a link that counts down a minute; 11px
   lines say what to do when no mail comes and, on a Mac that has a storage, that its archive keeps working meanwhile.
 - **Words and confirm**: the recovery words and check screens above, with the command as a parameter; on a Mac that already has a storage a line
   names "account recovery words" and "this storage's words" and says both must be kept.
-- **Google** (`Globe`, `MonitorSmartphone`, `KeyRound`): "Continue in your browser" waits with a spinner line and Cancel; "Approve this Mac" shows
+- **Google and GitHub** (`Globe`, `MonitorSmartphone`, `KeyRound`), the same steps for both: "Continue in your browser" waits with a spinner line and Cancel; "Approve this Mac" shows
   the six words in a grouped box (3 columns), what to do on the other Mac, the time left, and "Use the 24 words instead" as the default button.
 - **Settings**: one 720×520 dialog in the manner of System Settings: a 200pt sidebar of three entries (Account `person.crop.circle`, Storage
   `externaldrive`, App `macwindow`), the selected one in the list's selection colour, and the page to its right under a bold title. It opens
   on Account; the arrow keys move through the sidebar. Account: rows of 44pt with a title, an 11px status line and one button; a state that
-  needs the owner (session ended) is red, the rest secondary; notices are 10px-radius boxes with their own buttons; Log out is last, behind a
-  hairline. Storage: the connection form edits only the keys: the address and bucket are read-only under an 11px line that says why (an
-  account keeps one storage), and saving is a Save press after the test passes. App: the version row of Updates.
+  needs the owner (session ended) is red, the rest secondary; GitHub's row follows Google's, in the same shape; notices are 10px-radius boxes with their own buttons; Log out is last, a
+  little below them, with no hairline over it. Storage: the connection form edits only the keys: the address and bucket are read-only, one
+  11px line above the box says why (an account keeps one storage) and that new keys are tested by themselves, an address that is not
+  encrypted ends its row with "Not encrypted", and saving is a Save press after the test passes. App: the version row of Updates, and under it the same legal line for the hosted service.
 - **Approval dialog**: a 480px dialog over the library (there are no sheets) with the new Mac's name and time in a grouped box, one text field
   for the six words (spaces, commas, line breaks and any case; a word that is not on the list is named), Deny (red) at the left, Later and
   Approve at the right, and "Type only words shown on a Mac in front of you" always visible.
@@ -268,4 +274,4 @@ that changes (`CredentialsForm`), followed by the mailed code, the words, the ne
 | Browse | spinner in the content area | "Empty folder" view | unreachable view + Try again | n/a |
 | Preview | spinner + file name | n/a | message (too large, not found, unreachable, other) | open button until the copy exists |
 | Update | n/a | no button | red button, retry on press | dimmed while transfers run |
-| Transfers | indeterminate bar | button hidden | red error line | stop button once pressed |
+| Transfers | empty bar while waiting | button hidden | red error line | stop button once pressed |

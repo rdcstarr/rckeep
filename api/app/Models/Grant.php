@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property string $secret_hash
  * @property string $seal
  * @property string|null $google_sub
+ * @property string|null $github_id
  * @property string|null $account_id
  * @property Carbon $expires_at
  * @property Carbon|null $used_at

@@ -14,16 +14,20 @@ interface Props {
   onCancel: () => void;
 }
 
-/** Finder-style inline rename: the name cell as a text field with the name selected (the extension of a file left out), live rule and clash check, Return to confirm, Escape or blur to cancel. */
+/** Finder-style inline rename: the name cell as a text field with the name selected and a file's extension fixed after it, live rule and clash check, Return to confirm, Escape or blur to cancel. */
 export default function RenameField({ archive, onSubmit, onCancel }: Props) {
   const { t } = useTranslation();
-  const [value, setValue] = useState(archive.name);
+  // A file archive keeps its extension: only the part before it is edited.
+  const dot = archive.kind === "file" ? archive.name.lastIndexOf(".") : -1;
+  const extension = dot > 0 ? archive.name.slice(dot) : "";
+  const [value, setValue] = useState(dot > 0 ? archive.name.slice(0, dot) : archive.name);
   const [check, setCheck] = useState<(NameCheck & { name: string }) | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const ended = useRef(false);
 
-  const unchanged = value === archive.name;
-  const settled = !unchanged && check?.name === value ? check : null;
+  const name = value + extension;
+  const unchanged = name === archive.name;
+  const settled = !unchanged && check?.name === name ? check : null;
   const invalid = settled !== null && !settled.valid;
   const taken = settled !== null && settled.valid && settled.exists;
 
@@ -32,10 +36,8 @@ export default function RenameField({ archive, onSubmit, onCancel }: Props) {
   useLayoutEffect(() => {
     const field = input.current;
     if (!field) return;
-    // The extension of a file archive stays out of the selection, as in Finder.
-    const dot = archive.kind === "file" ? archive.name.lastIndexOf(".") : -1;
     field.focus();
-    field.setSelectionRange(0, dot > 0 ? dot : archive.name.length);
+    field.select();
     // Only a different archive restarts the selection, never a refresh of the same one.
   }, [archive.name, archive.kind]);
 
@@ -44,15 +46,15 @@ export default function RenameField({ archive, onSubmit, onCancel }: Props) {
     let stale = false;
     const timer = setTimeout(() => {
       api
-        .checkName(value, false)
-        .then((result) => !stale && setCheck({ ...result, name: value }))
-        .catch(() => !stale && setCheck({ ...UNCHECKED, name: value }));
+        .checkName(name, false)
+        .then((result) => !stale && setCheck({ ...result, name }))
+        .catch(() => !stale && setCheck({ ...UNCHECKED, name }));
     }, RENAME_DEBOUNCE_MS);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [value, unchanged]);
+  }, [name, value, unchanged]);
 
   /** Ends the edit once, whichever way it ends. */
   function end(finish: () => void) {
@@ -67,42 +69,59 @@ export default function RenameField({ archive, onSubmit, onCancel }: Props) {
     let result = settled;
     if (!result) {
       try {
-        result = { ...(await api.checkName(value, false)), name: value };
+        result = { ...(await api.checkName(name, false)), name };
       } catch {
-        result = { ...UNCHECKED, name: value };
+        result = { ...UNCHECKED, name };
       }
       setCheck(result);
     }
-    if (result.valid && !result.exists) end(() => onSubmit(value));
+    if (result.valid && !result.exists) end(() => onSubmit(name));
   }
 
   return (
-    <span className="relative min-w-0 pl-1.5" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
-      <Input
-        ref={input}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        onBlur={() => end(onCancel)}
-        onKeyDown={(event) => {
-          // The list behind must not also react: Space would preview and Enter would open.
-          event.stopPropagation();
-          if (event.key === "Enter") {
-            event.preventDefault();
-            void confirm();
-          }
-          if (event.key === "Escape") {
-            event.preventDefault();
-            end(onCancel);
-          }
-        }}
-        aria-label={t("menu.rename")}
-        aria-invalid={invalid || taken || undefined}
-        aria-describedby={invalid || taken ? "rename-problem" : undefined}
-        autoComplete="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        className="h-[18px] -ml-1.5 w-full rounded-[4px] bg-background px-1.5 text-foreground dark:bg-background"
-      />
+    <span
+      className="relative flex min-w-0 items-center pl-1.5"
+      // A press on the extension beside the field would move focus to the row, and the blur would drop the typed name.
+      onMouseDown={(event) => {
+        if (event.target !== input.current) event.preventDefault();
+      }}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      {/* An invisible copy of the text, padded like the field, sizes it to its text as in Finder, so the extension follows the name. */}
+      <span
+        data-value={`${value} `}
+        className="-ml-1.5 grid min-w-0 grid-cols-[minmax(0,auto)] after:invisible after:col-start-1 after:row-start-1 after:overflow-hidden after:border-[0.5px] after:px-1.5 after:text-sm after:whitespace-pre after:content-[attr(data-value)]"
+      >
+        <Input
+          ref={input}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onBlur={() => end(onCancel)}
+          onKeyDown={(event) => {
+            // The list behind must not also react: Space would preview and Enter would open.
+            event.stopPropagation();
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void confirm();
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              end(onCancel);
+            }
+          }}
+          aria-label={t("menu.rename")}
+          aria-invalid={invalid || taken || undefined}
+          aria-describedby={invalid || taken ? "rename-problem" : undefined}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          size={1}
+          className="col-start-1 row-start-1 h-[18px] rounded-[4px] bg-background px-1.5 text-foreground dark:bg-background"
+        />
+      </span>
+      {/* Dimmed from the row's own colour, which turns white on the selection, where grey would not read. */}
+      {extension && <span className="shrink-0 pl-0.5 opacity-70">{extension}</span>}
       {(invalid || taken) && (
         <span
           id="rename-problem"

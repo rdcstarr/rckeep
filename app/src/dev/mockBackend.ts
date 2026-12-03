@@ -312,6 +312,9 @@ export function installMockBackend() {
           return null;
         case "open_preview_externally":
           return null;
+        case "open_legal_page":
+          window.open(`https://rckeep.com/${args.page}`, "_blank", "noopener");
+          return null;
         case "begin_update":
           return true;
         case "end_update":

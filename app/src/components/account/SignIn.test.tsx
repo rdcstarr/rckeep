@@ -3,7 +3,7 @@ import { emit } from "@tauri-apps/api/event";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "@/App";
 import { RESEND_AFTER_MS } from "@/components/account/CodeStep";
-import { GOOGLE_EVENT, type AccountError, type AccountState, type AccountStep } from "@/lib/accountApi";
+import { OAUTH_EVENT, type AccountError, type AccountState, type AccountStep } from "@/lib/accountApi";
 import type { Stage } from "@/lib/api";
 import { ACCOUNT_WORDS, accountState, signedIn, SIX_WORDS } from "@/test/account";
 import { mockBackend, type Handlers } from "@/test/backend";
@@ -504,7 +504,7 @@ test("right recovery key: email and 24 words, then the code, then a new password
   press("Continue");
   await screen.findByRole("heading", { name: "Choose a new password" });
   expect(
-    screen.getByText("If Google was connected, it no longer signs in until you connect it again in Settings."),
+    screen.getByText("Any connected Google or GitHub account no longer signs in until you connect it again in Settings."),
   ).toBeTruthy();
   type("Password", PASSPHRASE);
   type("Repeat password", PASSPHRASE);
@@ -797,7 +797,7 @@ function launchGoogle(handlers: Handlers = {}, stage: Stage = "connect") {
 
 test("back from the browser: six words to type on a Mac already signed in, with the time left and a way to use the 24 words", async () => {
   const calls = launchGoogle({
-    account_google_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
+    account_oauth_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
   });
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
@@ -812,13 +812,13 @@ test("back from the browser: six words to type on a Mac already signed in, with 
   expect(screen.getByText("The request ends in 10 min.")).toBeTruthy();
   expect(screen.getByText(/On that Mac a request for this one appears\. Type these six words there\./)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Use the 24 words instead" })).toBeTruthy();
-  expect(calls.filter((call) => call.command === "account_google_start")).toHaveLength(1);
+  expect(calls.filter((call) => call.command === "account_oauth_start")).toHaveLength(1);
 });
 
 test("while the browser is open the app waits, and Cancel gives up", async () => {
   let release: (step: AccountStep) => void = () => {};
   const calls = launchGoogle({
-    account_google_start: () => new Promise((resolve) => (release = resolve)),
+    account_oauth_start: () => new Promise((resolve) => (release = resolve)),
     account_cancel: () => null,
   });
   render(<App />);
@@ -837,16 +837,16 @@ test("while the browser is open the app waits, and Cancel gives up", async () =>
 });
 
 test.each([
-  ["google_cancelled", "Google sign-in was cancelled. Nothing changed."],
+  ["oauth_cancelled", "Google sign-in was cancelled. Nothing changed."],
   ["registration_closed", "Sign-up is not open for this address."],
   [
     "address_has_account",
-    "This address already has an account that is not connected to Google. Sign in with the password, then connect Google in Settings.",
+    "This address already has an account. Sign in to it the way it was made; Google or GitHub can then be connected in Settings.",
   ],
-  ["google_failed", "Google sign-in did not work. Try again."],
-  ["google_not_configured", "Google sign-in is not set up on this server."],
+  ["oauth_failed", "Google sign-in did not work. Try again."],
+  ["oauth_not_configured", "Google sign-in is not set up on this server."],
 ] as const)("Google ends with %s: the app is back at Sign in and says so", async (code, sentence) => {
-  launchGoogle({ account_google_start: () => refusal(code) });
+  launchGoogle({ account_oauth_start: () => refusal(code) });
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
 
@@ -858,8 +858,8 @@ test.each([
 
 test("the 24 words instead: the account opens on this Mac without a mailed code", async () => {
   const calls = launchGoogle({
-    account_google_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
-    account_google_use_words: () => ({ step: "done", stage: "ready" }),
+    account_oauth_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
+    account_oauth_use_words: () => ({ step: "done", stage: "ready" }),
   });
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
@@ -872,15 +872,15 @@ test("the 24 words instead: the account opens on this Mac without a mailed code"
 
   expect(await screen.findByText("No archives")).toBeTruthy();
   expect(calls.some((call) => call.command === "account_submit_code")).toBe(false);
-  expect(calls.find((call) => call.command === "account_google_use_words")?.args).toEqual({
+  expect(calls.find((call) => call.command === "account_oauth_use_words")?.args).toEqual({
     words: ACCOUNT_WORDS.join("\n"),
   });
 });
 
 test("the 24 words instead: other words are refused, a mistyped word is named on this Mac, and Back returns to the six words", async () => {
   launchGoogle({
-    account_google_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
-    account_google_use_words: () => refusal("wrong_words"),
+    account_oauth_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
+    account_oauth_use_words: () => refusal("wrong_words"),
   });
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
@@ -905,14 +905,14 @@ test("the 24 words instead: other words are refused, a mistyped word is named on
 });
 
 test("the other Mac typed the wrong words: the new Mac says they did not match and keeps the same six words", async () => {
-  launchGoogle({ account_google_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }) });
+  launchGoogle({ account_oauth_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }) });
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
   press("Continue with Google");
   await screen.findByRole("heading", { name: "Approve this Mac" });
 
   await act(async () => {
-    await emit(GOOGLE_EVENT, { code: "words_mismatch" });
+    await emit(OAUTH_EVENT, { code: "words_mismatch" });
   });
 
   expect(
@@ -926,10 +926,10 @@ test("the other Mac typed the wrong words: the new Mac says they did not match a
 
 test.each([
   ["approval_ended", "This request ended: it ran out of time, was denied, or had too many wrong words."],
-  ["google_cancelled", "Google sign-in was cancelled. Nothing changed."],
+  ["oauth_cancelled", "Google sign-in was cancelled. Nothing changed."],
 ])("the request ended by itself (%s): the new Mac is back at Sign in and says so", async (code, sentence) => {
   launchGoogle({
-    account_google_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
+    account_oauth_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
     account_cancel: () => null,
   });
   render(<App />);
@@ -938,7 +938,7 @@ test.each([
   await screen.findByRole("heading", { name: "Approve this Mac" });
 
   await act(async () => {
-    await emit(GOOGLE_EVENT, { code });
+    await emit(OAUTH_EVENT, { code });
   });
 
   const shown = await screen.findByText(sentence);
@@ -952,7 +952,7 @@ test("approved: the answer arrives as a step, the account reads as signed in by 
   let account = accountState({ googleAvailable: true });
   const calls = launch({
     account_state: () => account,
-    account_google_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
+    account_oauth_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
   });
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
@@ -961,7 +961,7 @@ test("approved: the answer arrives as a step, the account reads as signed in by 
 
   account = signedIn();
   await act(async () => {
-    await emit(GOOGLE_EVENT, { step: "done", stage: "ready" } satisfies AccountStep);
+    await emit(OAUTH_EVENT, { step: "done", stage: "ready" } satisfies AccountStep);
   });
 
   expect(await screen.findByText("No archives")).toBeTruthy();
@@ -971,7 +971,7 @@ test("approved: the answer arrives as a step, the account reads as signed in by 
 
 test("nobody answers in ten minutes: the countdown ends and the screen says the request ended, with a way back", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  launchGoogle({ account_google_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }) });
+  launchGoogle({ account_oauth_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }) });
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
   press("Continue with Google");
@@ -987,7 +987,7 @@ test("nobody answers in ten minutes: the countdown ends and the screen says the 
 
 test("a new Google account whose address Google does not vouch for gets a code first, then the 24 words", async () => {
   launchGoogle({
-    account_google_start: () => codeStep("register", "ana@corp.example"),
+    account_oauth_start: () => codeStep("register", "ana@corp.example"),
     account_submit_code: () => ({ step: "words", words: ACCOUNT_WORDS }),
   });
   render(<App />);
@@ -1002,7 +1002,7 @@ test("a new Google account whose address Google does not vouch for gets a code f
 });
 
 test("a new Google account vouched for by Google goes straight to the 24 words", async () => {
-  launchGoogle({ account_google_start: () => ({ step: "words", words: ACCOUNT_WORDS }) });
+  launchGoogle({ account_oauth_start: () => ({ step: "words", words: ACCOUNT_WORDS }) });
   render(<App />);
   await screen.findByRole("heading", { name: "Sign in to Rckeep" });
 
@@ -1019,8 +1019,8 @@ test.each([
   ["code_expired", "This step is over. Start again."],
 ] as const)("the 24 words instead refused with %s ends the flow: Sign in shows the reason", async (code, sentence) => {
   launchGoogle({
-    account_google_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
-    account_google_use_words: () => refusal(code),
+    account_oauth_start: () => ({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }),
+    account_oauth_use_words: () => refusal(code),
     account_cancel: () => null,
   });
   render(<App />);
@@ -1045,4 +1045,172 @@ test("Continue with Google carries Google's mark, keeps its own words as its nam
   expect(button.querySelector("svg[aria-hidden]")?.querySelectorAll("path")).toHaveLength(4);
   fireEvent.pointerMove(button, { pointerType: "mouse" });
   expect((await screen.findByRole("tooltip")).textContent).toBe("Continue with Google");
+});
+
+/** Starts the app on Sign in with GitHub set up, and Google too. */
+function launchGitHub(handlers: Handlers = {}, stage: Stage = "connect") {
+  return launch(
+    { account_state: () => accountState({ googleAvailable: true, githubAvailable: true }), ...handlers },
+    stage,
+  );
+}
+
+test("Continue with GitHub is shown directly under Continue with Google, and only when the service has GitHub", async () => {
+  launchGitHub();
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  const names = screen.getAllByRole("button").map((button) => button.textContent);
+  expect(names.indexOf("Continue with GitHub")).toBe(names.indexOf("Continue with Google") + 1);
+});
+
+test.each([false, null])("GitHub not set up (%s): Continue with GitHub is not shown, and Google's still is", async (available) => {
+  launch({ account_state: () => accountState({ googleAvailable: true, githubAvailable: available }) });
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  expect(screen.queryByRole("button", { name: "Continue with GitHub" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Continue with Google" })).toBeTruthy();
+});
+
+test("GitHub alone is offered when Google is not set up", async () => {
+  launch({ account_state: () => accountState({ githubAvailable: true }) });
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  expect(screen.getByRole("button", { name: "Continue with GitHub" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+});
+
+test("Continue with GitHub carries a one-colour mark that follows the text and captions itself", async () => {
+  launchGitHub();
+  render(<App />);
+
+  const button = await screen.findByRole("button", { name: "Continue with GitHub" });
+
+  const paths = button.querySelector("svg[aria-hidden]")?.querySelectorAll("path");
+  expect(paths).toHaveLength(1);
+  expect(paths?.[0].getAttribute("fill")).toBe("currentColor");
+  fireEvent.pointerMove(button, { pointerType: "mouse" });
+  expect((await screen.findByRole("tooltip")).textContent).toBe("Continue with GitHub");
+});
+
+test("back from GitHub: the browser is waited for in GitHub's name, then six words are shown", async () => {
+  let release: (step: AccountStep) => void = () => {};
+  const calls = launchGitHub({ account_oauth_start: () => new Promise((resolve) => (release = resolve)) });
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  press("Continue with GitHub");
+
+  expect(await screen.findByText("Finish signing in with GitHub in the page that opened, then come back here.")).toBeTruthy();
+  expect(calls.find((call) => call.command === "account_oauth_start")?.args).toEqual({ provider: "github" });
+  await act(async () => release({ step: "approval", words: SIX_WORDS, expiresInSeconds: 600 }));
+  expect(await screen.findByRole("heading", { name: "Approve this Mac" })).toBeTruthy();
+  expect(screen.getByText(/^GitHub confirmed who you are\./)).toBeTruthy();
+});
+
+test.each([
+  ["oauth_cancelled", "GitHub sign-in was cancelled. Nothing changed."],
+  ["oauth_failed", "GitHub sign-in did not work. Try again."],
+  ["oauth_not_configured", "GitHub sign-in is not set up on this server."],
+  [
+    "github_no_email",
+    "This GitHub account has no verified primary email address. Verify one on GitHub, then try again.",
+  ],
+  [
+    "address_has_account",
+    "This address already has an account. Sign in to it the way it was made; Google or GitHub can then be connected in Settings.",
+  ],
+] as const)("GitHub ends with %s: the app is back at Sign in and says so", async (code, sentence) => {
+  launchGitHub({ account_oauth_start: () => refusal(code) });
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  press("Continue with GitHub");
+
+  expect(await screen.findByText(sentence)).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Sign in to Rckeep" })).toBeTruthy();
+});
+
+test("a GitHub address that gets a mailed code is asked for it before any words", async () => {
+  launchGitHub({
+    account_oauth_start: () => codeStep("register", "new@own-domain.example"),
+    account_submit_code: () => ({ step: "words", words: ACCOUNT_WORDS }),
+  });
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  press("Continue with GitHub");
+  expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+  type("Code", "12345678");
+  press("Continue");
+
+  expect(await screen.findByRole("heading", { name: "Your account's recovery words" })).toBeTruthy();
+});
+
+const LEGAL_SENTENCE = "By using an Rckeep account, you agree to the Terms of Use and have read the Privacy Policy.";
+
+/** The legal line of the screen, or null when there is none. */
+function legalLine() {
+  return screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === LEGAL_SENTENCE);
+}
+
+test("Sign in and Create account for the hosted service say that an account means accepting the Terms and reading the Privacy Policy", async () => {
+  launch();
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  expect(legalLine()).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Terms of Use" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Privacy Policy" })).toBeTruthy();
+
+  press("Create account");
+  await screen.findByRole("heading", { name: "Create your account" });
+
+  expect(legalLine()).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Terms of Use" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Privacy Policy" })).toBeTruthy();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+test("an own server and Forgot password carry no legal line", async () => {
+  launch({ account_state: () => accountState({ server: "keep.example.org", hostedServer: false }) });
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  expect(legalLine()).toBeNull();
+  expect(screen.queryByRole("button", { name: "Terms of Use" })).toBeNull();
+});
+
+test("Forgot password has no legal line even for the hosted service", async () => {
+  launch();
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  press("Forgot password?");
+  await screen.findByLabelText("The 24 recovery words");
+
+  expect(legalLine()).toBeNull();
+});
+
+test("pressing Terms of Use or Privacy Policy asks for that page and nothing else, and a failure to open it changes nothing", async () => {
+  const calls = launch({
+    open_legal_page: (args) => {
+      if (args.page === "privacy") throw "no browser";
+      return null;
+    },
+  });
+  render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to Rckeep" });
+
+  press("Terms of Use");
+  press("Privacy Policy");
+
+  await waitFor(() => expect(calls.filter((call) => call.command === "open_legal_page")).toHaveLength(2));
+  expect(calls.filter((call) => call.command === "open_legal_page").map((call) => call.args)).toEqual([
+    { page: "terms" },
+    { page: "privacy" },
+  ]);
+  expect(screen.getByRole("heading", { name: "Sign in to Rckeep" })).toBeTruthy();
 });

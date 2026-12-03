@@ -15,9 +15,10 @@ use uuid::Uuid;
 
 use super::PROTOCOL;
 use super::error::Error;
+use super::provider::Provider;
 use super::wire::{
-    Approval, Challenge, ChallengeSecret, GoogleCode, GoogleOutcome, GoogleRecovered, GoogleResult,
-    Grant, Granted, Handle, Health, Item, Kdf, LoggedIn, Recovered, RegisterRequest, Registered,
+    Approval, Challenge, ChallengeSecret, Grant, Granted, Handle, Health, Item, Kdf, LoggedIn,
+    OAuthCode, OAuthOutcome, OAuthRecovered, OAuthResult, Recovered, RegisterRequest, Registered,
     Token, Vault, b64u_text, key, present,
 };
 use crate::keys::{AuthKey, canonical_email};
@@ -60,9 +61,9 @@ pub struct Client {
 enum Done {
     /// A session ended.
     Ended,
-    /// A Google account was connected.
+    /// A provider's account was connected.
     Connected,
-    /// A Google account was disconnected.
+    /// A provider's account was disconnected.
     Disconnected,
 }
 
@@ -481,31 +482,36 @@ impl Client {
         }
     }
 
-    /// Asks which Google client the service has, or `None` when Google is not set up.
-    pub async fn google_client_id(&self) -> Result<Option<String>, Error> {
-        /// The Google client, or null when there is none.
+    /// Asks which client the service has for `provider`, or `None` when it is not set up.
+    pub async fn oauth_client_id(&self, provider: Provider) -> Result<Option<String>, Error> {
+        /// The provider's client, or null when there is none.
         #[derive(Deserialize)]
         struct Answer {
             /// The client id.
             #[serde(deserialize_with = "present")]
             client_id: Option<String>,
         }
-        let answer: Answer = self.fetch("auth/google").await?;
+        let answer: Answer = self.fetch(provider.exchange_path()).await?;
         Ok(answer.client_id)
     }
 
     /// Gives the service the browser part's result to redeem, and learns who the identity is.
-    pub async fn google_exchange(&self, exchange: &GoogleCode<'_>) -> Result<GoogleOutcome, Error> {
-        self.send(self.post("auth/google").json(exchange)).await
+    pub async fn oauth_exchange(&self, exchange: &OAuthCode<'_>) -> Result<OAuthOutcome, Error> {
+        self.send(
+            self.post(exchange.provider().exchange_path())
+                .json(exchange),
+        )
+        .await
     }
 
     /// Asks what became of a challenge, proving the six words shown; asking while it waits costs nothing.
-    pub async fn google_result(
+    pub async fn oauth_result(
         &self,
+        provider: Provider,
         challenge: &Challenge,
         secret: &ChallengeSecret,
         appr_auth: &AuthKey,
-    ) -> Result<GoogleResult, Error> {
+    ) -> Result<OAuthResult, Error> {
         /// The body of the request.
         #[derive(Serialize)]
         struct Request<'a> {
@@ -517,7 +523,7 @@ impl Client {
             #[serde(serialize_with = "key")]
             appr_auth: &'a AuthKey,
         }
-        self.send(self.post("auth/google/result").json(&Request {
+        self.send(self.post(provider.result_path()).json(&Request {
             challenge,
             secret,
             appr_auth,
@@ -526,12 +532,13 @@ impl Client {
     }
 
     /// Opens a challenge with the 24 words, without a mailed code.
-    pub async fn google_recover(
+    pub async fn oauth_recover(
         &self,
+        provider: Provider,
         challenge: &Challenge,
         secret: &ChallengeSecret,
         rec_auth: &AuthKey,
-    ) -> Result<GoogleRecovered, Error> {
+    ) -> Result<OAuthRecovered, Error> {
         /// The body of the request.
         #[derive(Serialize)]
         struct Request<'a> {
@@ -543,7 +550,7 @@ impl Client {
             #[serde(serialize_with = "key")]
             rec_auth: &'a AuthKey,
         }
-        self.send(self.post("auth/google/recover").json(&Request {
+        self.send(self.post(provider.recover_path()).json(&Request {
             challenge,
             secret,
             rec_auth,
@@ -551,12 +558,12 @@ impl Client {
         .await
     }
 
-    /// Connects the Google account of `exchange` to this account, proving the current password.
-    pub async fn connect_google(
+    /// Connects the provider account of `exchange` to this account, proving the current password.
+    pub async fn connect_oauth(
         &self,
         token: &Token,
         current: &AuthKey,
-        exchange: &GoogleCode<'_>,
+        exchange: &OAuthCode<'_>,
     ) -> Result<(), Error> {
         /// The body of the request.
         #[derive(Serialize)]
@@ -566,11 +573,11 @@ impl Client {
             current_auth_key: &'a AuthKey,
             /// What the browser part gave.
             #[serde(flatten)]
-            exchange: &'a GoogleCode<'a>,
+            exchange: &'a OAuthCode<'a>,
         }
         let done: Done = self
             .send(
-                self.put("account/google")
+                self.put(exchange.provider().account_path())
                     .bearer_auth(token.as_str())
                     .json(&Request {
                         current_auth_key: current,
@@ -581,8 +588,13 @@ impl Client {
         expect_done(done, |done| matches!(done, Done::Connected))
     }
 
-    /// Disconnects the Google account, proving the current password.
-    pub async fn disconnect_google(&self, token: &Token, current: &AuthKey) -> Result<(), Error> {
+    /// Disconnects the provider account, proving the current password.
+    pub async fn disconnect_oauth(
+        &self,
+        provider: Provider,
+        token: &Token,
+        current: &AuthKey,
+    ) -> Result<(), Error> {
         /// The body of the request.
         #[derive(Serialize)]
         struct Request<'a> {
@@ -592,7 +604,7 @@ impl Client {
         }
         let done: Done = self
             .send(
-                self.request(Method::DELETE, "account/google")
+                self.request(Method::DELETE, provider.account_path())
                     .bearer_auth(token.as_str())
                     .json(&Request {
                         current_auth_key: current,

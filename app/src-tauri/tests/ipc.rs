@@ -83,7 +83,7 @@ impl Ipc {
         for name in [
             rckeep_lib::account::ACCOUNT_EVENT,
             rckeep_lib::account::APPROVALS_EVENT,
-            rckeep_lib::account::GOOGLE_EVENT,
+            rckeep_lib::account::OAUTH_EVENT,
         ] {
             let sink = account_events.clone();
             app.listen(name, move |event| {
@@ -942,8 +942,10 @@ async fn saved_words_that_do_not_open_the_archive_are_rejected_over_ipc() {
 }
 
 /// The members of an account state, as `accountApi.ts` names them.
-const STATE: [&str; 10] = [
+const STATE: [&str; 12] = [
     "email",
+    "githubAvailable",
+    "githubConnected",
     "googleAvailable",
     "googleConnected",
     "hasPassword",
@@ -980,6 +982,7 @@ async fn every_account_command_answers_in_the_shape_account_api_ts_expects() {
         .unwrap();
     assert_eq!(chosen["server"], fake.base());
     assert_eq!(chosen["googleAvailable"], true);
+    assert_eq!(chosen["githubAvailable"], true);
     assert_eq!(chosen["hostedServer"], false);
     assert_eq!(
         ipc.call("account_set_server", json!({ "address": 7 }))
@@ -1208,10 +1211,35 @@ async fn sign_in_recovery_and_google_commands_answer_in_the_shape_account_api_ts
     // Connecting Google in Settings, with the current password, answers with the state.
     fake.google_identity("code-0", "sub-1", email, true);
     let (connected, _) = tokio::join!(
-        first.call("account_google_connect", json!({ "password": password })),
+        first.call(
+            "account_oauth_connect",
+            json!({ "provider": "google", "password": password })
+        ),
         come_back(&first_opened, "code-0")
     );
     assert_eq!(connected.unwrap()["googleConnected"], true);
+    // GitHub is connected and disconnected through the same two commands, with the provider named.
+    fake.github_identity("code-gh", "4242", email);
+    first_opened.lock().unwrap().clear();
+    let (connected, _) = tokio::join!(
+        first.call(
+            "account_oauth_connect",
+            json!({ "provider": "github", "password": password })
+        ),
+        come_back(&first_opened, "code-gh")
+    );
+    let connected = connected.unwrap();
+    assert_eq!(connected["githubConnected"], true);
+    assert_eq!(connected["googleConnected"], true);
+    let disconnected = first
+        .call(
+            "account_oauth_disconnect",
+            json!({ "provider": "github", "password": password }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(disconnected["githubConnected"], false);
+    assert_eq!(disconnected["googleConnected"], true);
     fake.google_identity("code-1", "sub-1", email, true);
 
     // Sign in on a second Mac, with the code.
@@ -1260,7 +1288,10 @@ async fn sign_in_recovery_and_google_commands_answer_in_the_shape_account_api_ts
         .await
         .unwrap();
     let browser = come_back(&opened, "code-1");
-    let (started, _) = tokio::join!(fourth.call("account_google_start", json!({})), browser);
+    let (started, _) = tokio::join!(
+        fourth.call("account_oauth_start", json!({ "provider": "google" })),
+        browser
+    );
     let started = started.unwrap();
     assert_eq!(keys(&started), ["expiresInSeconds", "step", "words"]);
     assert_eq!(started["step"], "approval");
@@ -1297,7 +1328,7 @@ async fn sign_in_recovery_and_google_commands_answer_in_the_shape_account_api_ts
             .unwrap()
             .iter()
             .any(|(name, payload)| {
-                name == "account://google"
+                name == "account://oauth"
                     && payload == &json!({ "step": "done", "stage": "connect" })
             })
         {
@@ -1311,7 +1342,7 @@ async fn sign_in_recovery_and_google_commands_answer_in_the_shape_account_api_ts
             .lock()
             .unwrap()
             .iter()
-            .any(|(name, payload)| name == "account://google" && payload["step"] == "done")
+            .any(|(name, payload)| name == "account://oauth" && payload["step"] == "done")
     );
     assert_eq!(
         second
@@ -1323,17 +1354,17 @@ async fn sign_in_recovery_and_google_commands_answer_in_the_shape_account_api_ts
     // The 24 words after Google, a connection and a disconnection, on the first Mac, in their shapes.
     assert_eq!(
         fourth
-            .call(
-                "account_google_use_words",
-                json!({ "words": other_words() })
-            )
+            .call("account_oauth_use_words", json!({ "words": other_words() }))
             .await
             .unwrap_err()["code"],
         "code_expired"
     );
     assert_eq!(
         first
-            .call("account_google_disconnect", json!({ "password": password }))
+            .call(
+                "account_oauth_disconnect",
+                json!({ "provider": "google", "password": password })
+            )
             .await
             .unwrap()["googleConnected"],
         false
@@ -1409,9 +1440,20 @@ async fn a_misspelt_argument_is_refused_by_the_command_and_nothing_reaches_the_s
         ("account_submit_code", json!({ "cod": "12345678" })),
         ("account_confirm_words", json!({ "answer": [] })),
         ("account_finish_recovery", json!({ "pasword": "x" })),
-        ("account_google_use_words", json!({ "word": "x" })),
-        ("account_google_connect", json!({ "pasword": "x" })),
-        ("account_google_disconnect", json!({ "pasword": "x" })),
+        ("account_oauth_use_words", json!({ "word": "x" })),
+        (
+            "account_oauth_connect",
+            json!({ "provider": "google", "pasword": "x" }),
+        ),
+        (
+            "account_oauth_disconnect",
+            json!({ "provider": "google", "pasword": "x" }),
+        ),
+        (
+            "account_oauth_connect",
+            json!({ "provider": "github", "pasword": "x" }),
+        ),
+        ("account_oauth_start", json!({ "provider": "gitlab" })),
         ("account_approve", json!({ "id": "x", "word": "y" })),
         ("account_deny", json!({ "ids": "x" })),
         (

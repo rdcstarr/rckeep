@@ -43,7 +43,7 @@ pub fn quick() -> Timing {
         retry_base: Duration::from_millis(40),
         retry_cap: Duration::from_millis(160),
         idle_every: Duration::from_millis(20),
-        google_poll: Duration::from_millis(30),
+        oauth_poll: Duration::from_millis(30),
     }
 }
 

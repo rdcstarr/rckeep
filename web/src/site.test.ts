@@ -147,6 +147,28 @@ describe('the company is identified', () => {
         expect(text).toContain('never sold and never used for advertising');
     });
 
+    it('says what GitHub sends, what is kept of it, and that its token is revoked', () => {
+        const text = textOf(read(site, 'privacy/index.html'));
+
+        expect(text).toContain('6. Signing in with Google or GitHub');
+        expect(text).toContain(
+            'Your public GitHub profile, read only for its numeric account identifier',
+        );
+        expect(text).toContain(
+            'read only for the one marked primary and verified',
+        );
+        expect(text).toContain(
+            'We keep only the numeric identifier and the primary verified address',
+        );
+        expect(text).toContain(
+            'we revoke it as soon as they are done and never store it',
+        );
+        expect(text).toContain(
+            'only after a code we mail to it proves it is yours',
+        );
+        expect(text).toContain('https://github.com/settings/applications');
+    });
+
     it.each(Object.keys(dummyCompany))(
         'stops the build, naming the detail, when %s is missing',
         (key) => {

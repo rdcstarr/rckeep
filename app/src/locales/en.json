@@ -26,9 +26,8 @@
     "title": "Settings",
     "description": "The account, the storage and the app.",
     "loading": "Loading the saved connection…",
-    "storageDescription": "Enter a new Access Key ID and Secret Key. The saved connection is replaced only if the new one works.",
+    "storageDescription": "An account keeps one storage, so its address and bucket cannot change. Type a new Secret Key and the keys are tested automatically; the saved connection is replaced only if they work.",
     "unreadable": "The saved connection could not be read.",
-    "plainHttp": "This storage is not reached over an encrypted connection.",
     "pages": {
       "account": "Account",
       "storage": "Storage",
@@ -46,15 +45,15 @@
       "accessKeyId": "Access Key ID",
       "secretKey": "Secret Key",
       "showSecret": "Show the secret key",
-      "hideSecret": "Hide the secret key"
+      "hideSecret": "Hide the secret key",
+      "notEncrypted": "Not encrypted"
     },
     "status": {
       "idle": "Fill in all four fields and the connection is tested automatically.",
       "testing": "Testing…",
       "ok": "Connected",
       "saving": "Saving…",
-      "tested": "The connection works. Save to use it.",
-      "idleKeys": "Type a new Secret Key and the keys are tested automatically."
+      "tested": "The connection works. Save to use it."
     },
     "failure": {
       "unreachable": "This address cannot be reached. Check the address and your internet connection.",
@@ -137,7 +136,7 @@
     "titleFile": "Upload a file",
     "titleFolder": "Upload a folder",
     "queue": "{{current}} of {{total}}",
-    "nameLabel": "Archive name",
+    "nameLabel": "Name",
     "nameRule": "Use lowercase letters, digits and hyphens, with no spaces, capitals or accents. For example: proiecte-vechi-2019.",
     "checking": "Checking the name…",
     "exists": "An archive named “{{name}}” already exists. Choose another name, or replace it.",
@@ -360,27 +359,27 @@
       "description": "Your storages stay as they are. Your other Macs are asked to sign in again.",
       "submit": "Set the new password",
       "submitSet": "Set the password",
-      "googleDisconnected": "If Google was connected, it no longer signs in until you connect it again in Settings.",
+      "disconnected": "Any connected Google or GitHub account no longer signs in until you connect it again in Settings.",
       "saving": "Saving…"
     },
-    "google": {
-      "continue": "Continue with Google",
+    "oauth": {
+      "continue": "Continue with {{provider}}",
       "waitingTitle": "Continue in your browser",
-      "waitingDescription": "Finish signing in with Google in the page that opened, then come back here.",
+      "waitingDescription": "Finish signing in with {{provider}} in the page that opened, then come back here.",
       "waiting": "Waiting for the browser…",
-      "connect": "Connect Google",
-      "disconnect": "Disconnect Google",
-      "connectTitle": "Connect Google",
-      "connectDescription": "Give your password, then finish in the browser. That Google account will then be able to sign in to this account.",
-      "disconnectTitle": "Disconnect Google",
-      "disconnectDescription": "Give your password. Google will no longer sign in to this account.",
+      "connect": "Connect {{provider}}",
+      "disconnect": "Disconnect {{provider}}",
+      "connectTitle": "Connect {{provider}}",
+      "connectDescription": "Give your password, then finish in the browser. That {{provider}} account will then be able to sign in to this account.",
+      "disconnectTitle": "Disconnect {{provider}}",
+      "disconnectDescription": "Give your password. {{provider}} will no longer sign in to this account.",
       "errors": {
         "wrong_credentials": "The password is wrong. Nothing changed."
       }
     },
     "approval": {
       "title": "Approve this Mac",
-      "description": "Google confirmed who you are. Now open Rckeep on a Mac where you are already signed in.",
+      "description": "{{provider}} confirmed who you are. Now open Rckeep on a Mac where you are already signed in.",
       "wordsLabel": "The six words to type on the other Mac",
       "steps": "On that Mac a request for this one appears. Type these six words there. Nothing of your account reaches this Mac until you do.",
       "timeLeft": "The request ends in {{time}}.",
@@ -420,15 +419,14 @@
       "signedIn": "Signed in",
       "signedInTo": "Signed in to {{server}}",
       "password": "Password",
-      "noPassword": "No password yet: this account opens with Google.",
+      "noPassword": "No password yet: this account opens with Google or GitHub.",
       "change": "Change password",
       "set": "Set a password",
-      "google": "Google",
-      "googleConnected": "Connected",
-      "googleNot": "Not connected",
-      "googleNeedsPassword": "Set a password first",
-      "googleDone": "Google is connected.",
-      "googleGone": "Google is disconnected.",
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "needsPassword": "Set a password first",
+      "providerConnected": "{{provider}} is connected.",
+      "providerDisconnected": "{{provider}} is disconnected.",
       "others": "Other Macs",
       "othersDescription": "Ends the session of every other Mac.",
       "othersButton": "Log out other Macs",
@@ -439,7 +437,7 @@
       "signInAgain": "Sign in again",
       "offline": "The account service cannot be reached. Your archive keeps working; changes to the account's storage wait for it.",
       "checkAgain": "Check again",
-      "googleConnectedNoPassword": "Connected. Set a password first to disconnect it.",
+      "connectedNoPassword": "Connected. Set a password first to disconnect it.",
       "signInFirst": "Sign in again first"
     },
     "logOut": {
@@ -463,7 +461,7 @@
       "current": "Current password",
       "new": "New password",
       "repeat": "Repeat new password",
-      "googleDisconnected": "Google will be disconnected: connect it again in Settings afterwards.",
+      "disconnected": "Connected Google and GitHub accounts will be disconnected: connect them again in Settings afterwards.",
       "submit": "Change password",
       "errors": {
         "wrong_credentials": "The current password is wrong. Nothing changed.",
@@ -489,6 +487,7 @@
       "missing": "The account no longer lists this storage. This Mac keeps using it.",
       "unreadable": "An item of the account could not be read on this Mac. Nothing was changed."
     },
+    "legal": "By using an Rckeep account, you agree to the <terms>Terms of Use</terms> and have read the <privacy>Privacy Policy</privacy>.",
     "server": {
       "toggle": "Own server",
       "address": "Server address",
@@ -509,11 +508,12 @@
       "password_too_short": "Too short: use at least 14 characters.",
       "password_too_guessable": "Too easy to guess: avoid your name, your email and common words. A generated passphrase is the safest.",
       "registration_closed": "Sign-up is not open for this address.",
-      "address_has_account": "This address already has an account that is not connected to Google. Sign in with the password, then connect Google in Settings.",
-      "google_not_configured": "Google sign-in is not set up on this server.",
-      "google_cancelled": "Google sign-in was cancelled. Nothing changed.",
-      "google_failed": "Google sign-in did not work. Try again.",
-      "google_in_use": "This Google account is already connected to another account. Nothing changed.",
+      "address_has_account": "This address already has an account. Sign in to it the way it was made; Google or GitHub can then be connected in Settings.",
+      "oauth_not_configured": "{{provider}} sign-in is not set up on this server.",
+      "oauth_cancelled": "{{provider}} sign-in was cancelled. Nothing changed.",
+      "oauth_failed": "{{provider}} sign-in did not work. Try again.",
+      "oauth_in_use": "This {{provider}} account is already connected to another account. Nothing changed.",
+      "github_no_email": "This GitHub account has no verified primary email address. Verify one on GitHub, then try again.",
       "approval_ended": "This request ended: it was denied, it ran out of time or too many wrong words were typed. Start again or use the 24 words.",
       "already_answered": "Another of your Macs already answered this request. Nothing changed.",
       "session_ended": "Your session ended. Sign in again.",

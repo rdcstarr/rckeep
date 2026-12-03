@@ -33,7 +33,7 @@ pub enum AccountStep {
         server: String,
         /// The flow it belongs to.
         purpose: Purpose,
-        /// Whether another code can be asked for: not for a sign-up through Google, whose code was mailed once.
+        /// Whether another code can be asked for: not for a sign-up through a provider, whose code was mailed once.
         can_resend: bool,
     },
     /// Show the account's 24 words, then ask three of them back.
@@ -43,7 +43,7 @@ pub enum AccountStep {
     },
     /// Recovery: choose the new password.
     NewPassword,
-    /// Google: six words to type on another Mac.
+    /// A browser sign-in: six words to type on another Mac.
     Approval {
         /// The six words.
         words: Vec<String>,
@@ -146,6 +146,10 @@ pub struct AccountState {
     pub has_password: bool,
     /// Whether a Google account is connected.
     pub google_connected: bool,
+    /// Null until the service was asked.
+    pub github_available: Option<bool>,
+    /// Whether a GitHub account is connected.
+    pub github_connected: bool,
     /// The session ended elsewhere: the archive works from the cache until the owner signs in again.
     pub sign_in_again: bool,
     /// The service could not be reached the last time it was asked.
@@ -178,8 +182,8 @@ pub struct ApprovalRequest {
     pub answered_here: bool,
 }
 
-/// What a wait that went on by itself ended with: a step or a failure, in the one shape `GOOGLE_EVENT` carries.
-pub fn google_event(outcome: &Result<AccountStep, super::failure::AccountError>) -> Value {
+/// What a wait that went on by itself ended with: a step or a failure, in the one shape `OAUTH_EVENT` carries.
+pub fn oauth_event(outcome: &Result<AccountStep, super::failure::AccountError>) -> Value {
     match outcome {
         Ok(step) => json!(step),
         Err(error) => json!(error),

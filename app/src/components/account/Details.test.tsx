@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import App from "@/App";
 import ConnectScreen from "@/components/ConnectScreen";
 import { StatusLine } from "@/components/account/StatusLine";
-import GoogleWaiting from "@/components/account/GoogleWaiting";
+import OAuthWaiting from "@/components/account/OAuthWaiting";
 import type { AccountNotice, AccountState } from "@/lib/accountApi";
 import { LEAVE_PROPS, accountState, signedIn } from "@/test/account";
 import { readySave } from "@/test/save";
@@ -189,7 +189,7 @@ test("Cancel on the Log out other Macs alert clears the reason it was showing", 
 test("a Connect Google that was cancelled and answered later changes nothing, and the dialog opens clean the next time", async () => {
   let answer: (state: AccountState) => void = () => {};
   launch(() => signedIn({ googleAvailable: true }), {
-    account_google_connect: () => new Promise((resolve) => (answer = resolve)),
+    account_oauth_connect: () => new Promise((resolve) => (answer = resolve)),
     account_cancel: () => null,
   });
   const dialog = await openSettings();
@@ -213,8 +213,8 @@ test("a Connect Google that was cancelled and answered later changes nothing, an
 
 test("a Connect Google refusal is gone when the dialog is closed and opened again", async () => {
   launch(() => signedIn({ googleAvailable: true }), {
-    account_google_connect: () => {
-      throw { code: "google_in_use" };
+    account_oauth_connect: () => {
+      throw { code: "oauth_in_use" };
     },
   });
   const dialog = await openSettings();
@@ -356,7 +356,7 @@ test("a wrong current password marks that field and not the new ones", async () 
 
 test("the password field of the Google dialogs is marked when its password was wrong", async () => {
   launch(() => signedIn({ googleAvailable: true }), {
-    account_google_connect: () => {
+    account_oauth_connect: () => {
       throw { code: "wrong_credentials" };
     },
   });
@@ -562,7 +562,7 @@ test("a status line can be centred as a whole, the text with it", () => {
 });
 
 test("the wait for the browser is centred", () => {
-  render(<GoogleWaiting onCancel={() => {}} />);
+  render(<OAuthWaiting provider="google" onCancel={() => {}} />);
 
   const line = screen.getByText("Waiting for the browser…").closest("p") as HTMLElement;
   expect(line.className).toContain("justify-center");

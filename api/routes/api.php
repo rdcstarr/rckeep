@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\ChallengeController;
+use App\Http\Controllers\GitHubConnectionController;
+use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\GoogleConnectionController;
 use App\Http\Controllers\GoogleController;
 use App\Http\Controllers\HealthController;
@@ -32,8 +35,13 @@ Route::prefix('auth')->group(function (): void {
 
     Route::get('google', [GoogleController::class, 'show']);
     Route::post('google', [GoogleController::class, 'store']);
-    Route::post('google/result', [GoogleController::class, 'result']);
-    Route::post('google/recover', [GoogleController::class, 'recover']);
+    Route::post('google/result', [ChallengeController::class, 'result']);
+    Route::post('google/recover', [ChallengeController::class, 'recover']);
+
+    Route::get('github', [GitHubController::class, 'show']);
+    Route::post('github', [GitHubController::class, 'store']);
+    Route::post('github/result', [ChallengeController::class, 'result']);
+    Route::post('github/recover', [ChallengeController::class, 'recover']);
 
     Route::middleware(['bearer', 'auth:sanctum'])->group(function (): void {
         Route::post('logout', [SessionController::class, 'logout']);
@@ -51,6 +59,8 @@ Route::put('account/password', [PasswordController::class, 'update'])->middlewar
 Route::middleware(['bearer', 'auth:sanctum'])->group(function (): void {
     Route::put('account/google', [GoogleConnectionController::class, 'connect']);
     Route::delete('account/google', [GoogleConnectionController::class, 'disconnect']);
+    Route::put('account/github', [GitHubConnectionController::class, 'connect']);
+    Route::delete('account/github', [GitHubConnectionController::class, 'disconnect']);
 
     Route::get('vault', [VaultController::class, 'index']);
     Route::put('vault/items/{uuid}', [VaultController::class, 'put']);

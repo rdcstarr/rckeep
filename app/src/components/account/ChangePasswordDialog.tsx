@@ -17,15 +17,15 @@ import { accountErrorText, isFloorRefusal, toAccountError } from "@/lib/accountE
 interface Props {
   open: boolean;
   email: string;
-  /** True when a Google account is connected, which a new password disconnects: the dialog says so before the change. */
-  googleConnected: boolean;
+  /** True when a Google or GitHub account is connected, which a new password disconnects: the dialog says so before the change. */
+  connected: boolean;
   /** Called with the account once the password changed. */
   onChanged: (account: AccountState) => void;
   onClose: () => void;
 }
 
 /** The dialog that changes the password: the current one, then a new one asked twice, with the floor and a generated passphrase. */
-export default function ChangePasswordDialog({ open, email, googleConnected, onChanged, onClose }: Props) {
+export default function ChangePasswordDialog({ open, email, connected, onChanged, onClose }: Props) {
   const { t } = useTranslation();
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
@@ -90,7 +90,7 @@ export default function ChangePasswordDialog({ open, email, googleConnected, onC
           <DialogDescription>{t("account.changePassword.description")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
-          {googleConnected && <StatusLine kind="note">{t("account.changePassword.googleDisconnected")}</StatusLine>}
+          {connected && <StatusLine kind="note">{t("account.changePassword.disconnected")}</StatusLine>}
           <PasswordFields
             email={email}
             password={current}

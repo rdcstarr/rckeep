@@ -53,7 +53,7 @@ return [
         'reset' => 600,
     ],
 
-    // A Google challenge and its approval: seconds alive, failed proofs allowed, and how many one account may open in that time.
+    // A Google or GitHub challenge and its approval: seconds alive, failed proofs allowed, and how many one account may open in that time.
     'approval' => [
         'ttl' => 600,
         'tries' => 5,

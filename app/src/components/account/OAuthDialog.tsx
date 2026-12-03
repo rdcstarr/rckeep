@@ -11,21 +11,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { accountApi, type AccountState } from "@/lib/accountApi";
+import { OAUTH_PROVIDER_NAMES, accountApi, type AccountState, type OAuthProvider } from "@/lib/accountApi";
 import { accountErrorText, toAccountError } from "@/lib/accountErrors";
 
 interface Props {
-  /** What the dialog does with the Google account; null while it is closed. */
+  provider: OAuthProvider;
+  /** What the dialog does with the provider's account; null while it is closed. */
   action: "connect" | "disconnect" | null;
   email: string;
-  /** Called with the account once Google was connected or disconnected. */
+  /** Called with the account once the provider was connected or disconnected. */
   onDone: (account: AccountState) => void;
   onClose: () => void;
 }
 
-/** Asks for the current password before connecting or disconnecting Google, and for Connect waits with the owner for the browser. */
-export default function GoogleDialog({ action, email, onDone, onClose }: Props) {
+/** Asks for the current password before connecting or disconnecting `provider`, and for Connect waits with the owner for the browser. */
+export default function OAuthDialog({ provider, action, email, onDone, onClose }: Props) {
   const { t } = useTranslation();
+  const values = { provider: OAUTH_PROVIDER_NAMES[provider] };
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -53,8 +55,8 @@ export default function GoogleDialog({ action, email, onDone, onClose }: Props) 
     setWrongPassword(false);
     try {
       const account = await (action === "connect"
-        ? accountApi.googleConnect(password)
-        : accountApi.googleDisconnect(password));
+        ? accountApi.oauthConnect(provider, password)
+        : accountApi.oauthDisconnect(provider, password));
       if (mine !== run.current) return;
       setPassword("");
       setBusy(false);
@@ -62,7 +64,7 @@ export default function GoogleDialog({ action, email, onDone, onClose }: Props) 
     } catch (failure) {
       if (mine !== run.current) return;
       const error = toAccountError(failure);
-      setProblem(accountErrorText(t, error, "google"));
+      setProblem(accountErrorText(t, error, "oauth", provider));
       setWrongPassword(error.code === "wrong_credentials");
       setBusy(false);
     }
@@ -73,10 +75,13 @@ export default function GoogleDialog({ action, email, onDone, onClose }: Props) 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {t(action === "disconnect" ? "account.google.disconnectTitle" : "account.google.connectTitle")}
+            {t(action === "disconnect" ? "account.oauth.disconnectTitle" : "account.oauth.connectTitle", values)}
           </DialogTitle>
           <DialogDescription>
-            {t(action === "disconnect" ? "account.google.disconnectDescription" : "account.google.connectDescription")}
+            {t(
+              action === "disconnect" ? "account.oauth.disconnectDescription" : "account.oauth.connectDescription",
+              values,
+            )}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
@@ -97,7 +102,7 @@ export default function GoogleDialog({ action, email, onDone, onClose }: Props) 
           />
           {busy && (
             <StatusLine kind="busy">
-              {t(action === "connect" ? "account.google.waiting" : "account.sending")}
+              {t(action === "connect" ? "account.oauth.waiting" : "account.sending", values)}
             </StatusLine>
           )}
           {problem && <StatusLine kind="error">{problem}</StatusLine>}
@@ -106,7 +111,7 @@ export default function GoogleDialog({ action, email, onDone, onClose }: Props) 
               {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={password === "" || busy}>
-              {t(action === "disconnect" ? "account.google.disconnect" : "account.google.connect")}
+              {t(action === "disconnect" ? "account.oauth.disconnect" : "account.oauth.connect", values)}
             </Button>
           </DialogFooter>
         </form>

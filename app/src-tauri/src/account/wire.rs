@@ -10,6 +10,7 @@ use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 
 use super::error::Error;
+use super::provider::Provider;
 use crate::keys::{AuthKey, KdfParams, MAX_ADDRESS};
 
 /// Reads and writes bytes as base64url without padding, and refuses any other spelling.
@@ -175,7 +176,7 @@ opaque! {
 }
 
 opaque! {
-    /// What proves that the Mac which started a Google sign-in is the one asking.
+    /// What proves that the Mac which started a browser sign-in is the one asking.
     ChallengeSecret
 }
 
@@ -264,7 +265,7 @@ impl fmt::Debug for Item {
 pub struct Health {
     /// The protocol number, which must be the compiled one.
     pub protocol: u32,
-    /// The address the service says it is at, which its mails and Google sign-ins are made for; null when it has none.
+    /// The address the service says it is at, which its mails and browser sign-ins are made for; null when it has none.
     #[serde(deserialize_with = "present")]
     pub server: Option<String>,
     /// The deployed commit, or null when none was written.
@@ -282,6 +283,9 @@ pub struct VaultAccount {
     pub has_password: bool,
     /// Whether a Google account is connected to it.
     pub google: bool,
+    /// Whether a GitHub account is connected to it; a service older than GitHub's sign-in does not say.
+    #[serde(default)]
+    pub github: bool,
 }
 
 /// The account's items and what the service says of the account itself.
@@ -372,10 +376,10 @@ pub struct Approval {
     pub answered_here: bool,
 }
 
-/// What the service made of a Google code.
+/// What the service made of a provider's code.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
-pub enum GoogleOutcome {
+pub enum OAuthOutcome {
     /// The identity is connected to an account: a challenge and its secret, which release nothing alone.
     Challenge {
         /// The challenge's id.
@@ -389,11 +393,11 @@ pub enum GoogleOutcome {
     Registration {
         /// The registration grant.
         grant: Grant,
-        /// The address Google vouched for.
+        /// The address the provider vouched for.
         #[serde(deserialize_with = "address")]
         email: String,
     },
-    /// Google does not vouch for the address: a mailed code turns the handle into a grant.
+    /// The provider does not vouch for the address: a mailed code turns the handle into a grant.
     Pending {
         /// What the code is asked against.
         handle: Handle,
@@ -403,7 +407,7 @@ pub enum GoogleOutcome {
     },
 }
 
-/// Why a Google sign-in ended without an approval.
+/// Why a browser sign-in ended without an approval.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EndedReason {
@@ -415,10 +419,10 @@ pub enum EndedReason {
     Failed,
 }
 
-/// What became of a Google challenge when its Mac asked.
+/// What became of a sign-in challenge when its Mac asked.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
-pub enum GoogleResult {
+pub enum OAuthResult {
     /// Nobody has answered, or the last words did not match.
     Waiting {
         /// Whether the last words did not match.
@@ -444,7 +448,7 @@ pub enum GoogleResult {
 
 /// The answer to opening a challenge with the 24 words.
 #[derive(Debug, Deserialize)]
-pub struct GoogleRecovered {
+pub struct OAuthRecovered {
     /// The account's id.
     pub account_id: Uuid,
     /// The account key wrapped under the 24 words.
@@ -453,32 +457,57 @@ pub struct GoogleRecovered {
     pub token: Token,
 }
 
-/// What the browser part of Google sign-in gave, to be redeemed by the service.
+/// What the browser part of a sign-in gave, in the body its provider's service routes take.
 #[derive(Clone, Copy, Serialize)]
-pub struct GoogleCode<'a> {
-    /// The authorization code.
-    pub code: &'a str,
-    /// The PKCE verifier.
-    pub verifier: &'a str,
-    /// The loopback redirect the code was issued for.
-    pub redirect: &'a str,
-    /// The nonce the browser part sent.
-    pub nonce: &'a str,
-    /// This Mac's name.
-    pub name: &'a str,
+#[serde(untagged)]
+pub enum OAuthCode<'a> {
+    /// Google's: the code, its PKCE verifier, the loopback redirect and the nonce seed.
+    Google {
+        /// The authorization code.
+        code: &'a str,
+        /// The PKCE verifier.
+        verifier: &'a str,
+        /// The loopback redirect the code was issued for.
+        redirect: &'a str,
+        /// The nonce the browser part sent.
+        nonce: &'a str,
+        /// This Mac's name.
+        name: &'a str,
+    },
+    /// GitHub's: the code, the seed its PKCE verifier is made from together with the server, and the loopback redirect.
+    GitHub {
+        /// The authorization code.
+        code: &'a str,
+        /// The seed of the verifier, which the service derives again.
+        seed: &'a str,
+        /// The loopback redirect the code was issued for.
+        redirect: &'a str,
+        /// This Mac's name.
+        name: &'a str,
+    },
 }
 
-impl fmt::Debug for GoogleCode<'_> {
-    /// Names the type and nothing of its content.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("GoogleCode").finish_non_exhaustive()
+impl OAuthCode<'_> {
+    /// The provider whose service routes redeem this code.
+    pub fn provider(&self) -> Provider {
+        match self {
+            Self::Google { .. } => Provider::Google,
+            Self::GitHub { .. } => Provider::GitHub,
+        }
     }
 }
 
-/// Everything account creation sends; the password part is left out for an account made with Google.
+impl fmt::Debug for OAuthCode<'_> {
+    /// Names the type and nothing of its content.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OAuthCode").finish_non_exhaustive()
+    }
+}
+
+/// Everything account creation sends; the password part is left out for an account made with a browser sign-in.
 #[derive(Serialize)]
 pub struct RegisterRequest<'a> {
-    /// The grant the mailed code or Google gave.
+    /// The grant the mailed code or a browser sign-in gave.
     pub grant: &'a Grant,
     /// This Mac's name.
     pub name: &'a str,

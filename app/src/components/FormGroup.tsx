@@ -37,7 +37,7 @@ export function FormRow({ label, invalid, trailing, children }: RowProps) {
         <span className={cn("pr-3 wrap-anywhere", invalid && "text-destructive")}>{label}</span>
         {children}
       </label>
-      {trailing && <div className="flex items-center pr-3">{trailing}</div>}
+      {trailing && <div className="flex items-center justify-end pr-3">{trailing}</div>}
     </div>
   );
 }

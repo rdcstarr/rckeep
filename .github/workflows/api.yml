@@ -178,6 +178,29 @@ jobs:
           sign_in https://evil.example | jq -e '.error == "google_token_invalid"' > /dev/null
           sign_in https://localhost:8443 | jq -e '.status == "registration" and .email == "someone@gmail.com"' > /dev/null
 
+      # The stand-in checks PKCE as GitHub does, and the API derives the verifier from this very server and the seed. A code
+      # asked for with a challenge made for another server, which is what a relayed code brings, is refused. GitHub vouches
+      # for no address, so the one made for this server is answered with a mailed code.
+      - name: GitHub through the stand-in
+        run: |
+          seed="$(printf 's%.0s' $(seq 43))"
+          sign_in() {
+            local challenge code
+            challenge="$(php -r '$out = ""; foreach (["ck1/github", $argv[1], $argv[2]] as $f) { $out .= pack("N", strlen($f)).$f; }
+              $b64 = fn (string $raw): string => rtrim(strtr(base64_encode($raw), "+/", "-_"), "=");
+              echo $b64(hash("sha256", $b64(hash("sha256", $out, true)), true));' "$1" "$seed")"
+            code="standin.$(jq -cn --arg challenge "$challenge" \
+              '{id: 1, emails: [{email: "someone@example.com", primary: true, verified: true}], code_challenge: $challenge}' |
+              basenc --base64url -w0 | tr -d '=')"
+            jq -n --arg code "$code" --arg seed "$seed" \
+              '{code: $code, seed: $seed, redirect: "http://127.0.0.1:51234/callback", name: "Test Mac"}' |
+              curl --silent --show-error --cacert tests/standin/ca/ca.pem \
+                -H 'User-Agent: Rckeep/9.9.9' -H 'Content-Type: application/json' -H 'Accept: application/json' \
+                https://localhost:8443/v1/auth/github -d @-
+          }
+          sign_in https://evil.example | jq -e '.error == "github_refused"' > /dev/null
+          sign_in https://localhost:8443 | jq -e '.status == "pending" and .email == "someone@example.com"' > /dev/null
+
       - name: Stop the test stack
         run: docker compose -f compose.yaml -f compose.test.yaml down --volumes
 

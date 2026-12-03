@@ -1,0 +1,59 @@
+{
+    "endpoint": "DELETE /v1/account/github",
+    "examples": [
+        {
+            "name": "invalid_credentials",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                },
+                "body": {
+                    "current_auth_key": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "invalid_credentials"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                },
+                "body": {
+                    "current_auth_key": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "status": "disconnected"
+                }
+            }
+        },
+        {
+            "name": "github_not_connected",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                },
+                "body": {
+                    "current_auth_key": "<b64u:32>"
+                }
+            },
+            "response": {
+                "status": 409,
+                "body": {
+                    "error": "github_not_connected"
+                }
+            }
+        }
+    ]
+}

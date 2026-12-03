@@ -24,8 +24,8 @@ pub const ACCOUNT_EVENT: &str = "account://changed";
 /// Emitted with `ApprovalRequest[]` when the waiting requests changed.
 pub const APPROVALS_EVENT: &str = "account://approvals";
 
-/// Emitted with `AccountStep` or `AccountError` when a wait started by `googleStart` moves on by itself.
-pub const GOOGLE_EVENT: &str = "account://google";
+/// Emitted with `AccountStep` or `AccountError` when a wait started by `oauthStart` moves on by itself.
+pub const OAUTH_EVENT: &str = "account://oauth";
 
 /// Reaches an account service and checks its protocol.
 pub type Connect = Arc<
@@ -49,8 +49,8 @@ pub struct Timing {
     pub retry_cap: Duration,
     /// How often a change that waits for the transfers is tried again.
     pub idle_every: Duration,
-    /// How often a new Mac asks whether its Google sign-in was approved.
-    pub google_poll: Duration,
+    /// How often a new Mac asks whether its browser sign-in was approved.
+    pub oauth_poll: Duration,
 }
 
 impl Default for Timing {
@@ -61,7 +61,7 @@ impl Default for Timing {
             retry_base: Duration::from_secs(5),
             retry_cap: Duration::from_secs(300),
             idle_every: Duration::from_millis(500),
-            google_poll: super::flows::POLL_INTERVAL,
+            oauth_poll: super::flows::POLL_INTERVAL,
         }
     }
 }
@@ -118,6 +118,8 @@ pub struct Tasks {
 pub struct Inner {
     /// Whether the service has a Google client, once asked.
     pub google_available: Option<bool>,
+    /// Whether the service has a GitHub client, once asked.
+    pub github_available: Option<bool>,
     /// The service could not be reached the last time it was asked.
     pub offline: bool,
     /// The service refuses this version of the app.
@@ -263,6 +265,7 @@ impl Hub {
         let mut inner = self.lock();
         inner.client = None;
         inner.google_available = None;
+        inner.github_available = None;
         inner.offline = false;
         inner.upgrade_required = false;
         inner.found.clear();

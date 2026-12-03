@@ -2,13 +2,14 @@
 
 namespace Tests\Unit;
 
+use App\Services\GitHubIdentity;
 use App\Services\GoogleIdentity;
 use App\Support\Origin;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The server's own address, and the nonce that names it.
+ * The server's own address, and the nonce and the verifier that name it.
  */
 class OriginTest extends TestCase
 {
@@ -64,5 +65,20 @@ class OriginTest extends TestCase
         foreach ($vectors as ['server' => $server, 'seed' => $seed, 'nonce' => $nonce]) {
             $this->assertSame($nonce, GoogleIdentity::nonce($server, $seed));
         }
+    }
+
+    public function test_the_verifier_is_the_one_the_app_asks_github_with(): void
+    {
+        $vectors = json_decode((string) file_get_contents(__DIR__.'/../vectors/github-verifiers.json'), true, flags: JSON_THROW_ON_ERROR);
+
+        foreach ($vectors as ['server' => $server, 'seed' => $seed, 'verifier' => $verifier]) {
+            $this->assertSame($verifier, GitHubIdentity::verifier($server, $seed));
+            $this->assertSame(43, strlen($verifier));
+        }
+    }
+
+    public function test_the_verifier_and_the_nonce_of_the_same_origin_and_seed_are_different_values(): void
+    {
+        $this->assertNotSame(GoogleIdentity::nonce('https://keep.example.test', 'seed'), GitHubIdentity::verifier('https://keep.example.test', 'seed'));
     }
 }

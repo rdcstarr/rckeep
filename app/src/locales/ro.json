@@ -26,9 +26,8 @@
     "title": "Setări",
     "description": "Contul, stocarea și aplicația.",
     "loading": "Se încarcă conexiunea salvată…",
-    "storageDescription": "Introdu un Access Key ID și un Secret Key noi. Conexiunea salvată se înlocuiește doar dacă cea nouă funcționează.",
+    "storageDescription": "Un cont ține o singură stocare, așa că adresa și bucketul ei nu se pot schimba. Scrie un Secret Key nou și cheile se testează automat; conexiunea salvată se înlocuiește doar dacă ele funcționează.",
     "unreadable": "Conexiunea salvată nu a putut fi citită.",
-    "plainHttp": "Această stocare nu este accesată printr-o conexiune criptată.",
     "pages": {
       "account": "Cont",
       "storage": "Stocare",
@@ -46,15 +45,15 @@
       "accessKeyId": "Access Key ID",
       "secretKey": "Secret Key",
       "showSecret": "Arată cheia secretă",
-      "hideSecret": "Ascunde cheia secretă"
+      "hideSecret": "Ascunde cheia secretă",
+      "notEncrypted": "Fără criptare"
     },
     "status": {
       "idle": "Completează toate cele patru câmpuri și conexiunea se testează automat.",
       "testing": "Se testează…",
       "ok": "Conectat",
       "saving": "Se salvează…",
-      "tested": "Conexiunea funcționează. Salvează ca s-o folosești.",
-      "idleKeys": "Scrie un Secret Key nou și cheile se testează automat."
+      "tested": "Conexiunea funcționează. Salvează ca s-o folosești."
     },
     "failure": {
       "unreachable": "Adresa nu poate fi accesată. Verifică adresa și conexiunea la internet.",
@@ -137,7 +136,7 @@
     "titleFile": "Încarcă un fișier",
     "titleFolder": "Încarcă un folder",
     "queue": "{{current}} din {{total}}",
-    "nameLabel": "Numele arhivei",
+    "nameLabel": "Nume",
     "nameRule": "Folosește litere mici, cifre și cratime, fără spații, majuscule sau diacritice. De exemplu: proiecte-vechi-2019.",
     "checking": "Se verifică numele…",
     "exists": "Există deja o arhivă numită „{{name}}”. Alege alt nume sau înlocuiește-o.",
@@ -364,27 +363,27 @@
       "description": "Stocările tale rămân cum sunt. Celelalte Mac-uri ale tale sunt rugate să se autentifice din nou.",
       "submit": "Alege parola nouă",
       "submitSet": "Alege parola",
-      "googleDisconnected": "Dacă Google era conectat, nu te mai autentifică până îl conectezi din nou în Setări.",
+      "disconnected": "Orice cont Google sau GitHub conectat nu te mai autentifică până îl conectezi din nou în Setări.",
       "saving": "Se salvează…"
     },
-    "google": {
-      "continue": "Continuă cu Google",
+    "oauth": {
+      "continue": "Continuă cu {{provider}}",
       "waitingTitle": "Continuă în browser",
-      "waitingDescription": "Termină autentificarea cu Google în pagina care s-a deschis, apoi întoarce-te aici.",
+      "waitingDescription": "Termină autentificarea cu {{provider}} în pagina care s-a deschis, apoi întoarce-te aici.",
       "waiting": "Se așteaptă browserul…",
-      "connect": "Conectează Google",
-      "disconnect": "Deconectează Google",
-      "connectTitle": "Conectează Google",
-      "connectDescription": "Scrie parola, apoi termină în browser. Acel cont Google se va putea autentifica în acest cont.",
-      "disconnectTitle": "Deconectează Google",
-      "disconnectDescription": "Scrie parola. Google nu se va mai autentifica în acest cont.",
+      "connect": "Conectează {{provider}}",
+      "disconnect": "Deconectează {{provider}}",
+      "connectTitle": "Conectează {{provider}}",
+      "connectDescription": "Scrie parola, apoi termină în browser. Acel cont {{provider}} se va putea autentifica în acest cont.",
+      "disconnectTitle": "Deconectează {{provider}}",
+      "disconnectDescription": "Scrie parola. {{provider}} nu se va mai autentifica în acest cont.",
       "errors": {
         "wrong_credentials": "Parola este greșită. Nu s-a schimbat nimic."
       }
     },
     "approval": {
       "title": "Aprobă acest Mac",
-      "description": "Google a confirmat cine ești. Deschide acum Rckeep pe un Mac în care ești deja autentificat.",
+      "description": "{{provider}} a confirmat cine ești. Deschide acum Rckeep pe un Mac în care ești deja autentificat.",
       "wordsLabel": "Cele șase cuvinte de scris pe celălalt Mac",
       "steps": "Pe acel Mac apare o cerere pentru acesta. Scrie acolo aceste șase cuvinte. Nimic din contul tău nu ajunge pe acest Mac până nu o faci.",
       "timeLeft": "Cererea se încheie în {{time}}.",
@@ -425,15 +424,14 @@
       "signedIn": "Autentificat",
       "signedInTo": "Autentificat pe {{server}}",
       "password": "Parolă",
-      "noPassword": "Încă fără parolă: acest cont se deschide cu Google.",
+      "noPassword": "Încă fără parolă: acest cont se deschide cu Google sau GitHub.",
       "change": "Schimbă parola",
       "set": "Alege o parolă",
-      "google": "Google",
-      "googleConnected": "Conectat",
-      "googleNot": "Neconectat",
-      "googleNeedsPassword": "Alege mai întâi o parolă",
-      "googleDone": "Google este conectat.",
-      "googleGone": "Google este deconectat.",
+      "connected": "Conectat",
+      "notConnected": "Neconectat",
+      "needsPassword": "Alege mai întâi o parolă",
+      "providerConnected": "{{provider}} este conectat.",
+      "providerDisconnected": "{{provider}} este deconectat.",
       "others": "Celelalte Mac-uri",
       "othersDescription": "Încheie sesiunea tuturor celorlalte Mac-uri.",
       "othersButton": "Scoate celelalte Mac-uri din cont",
@@ -444,7 +442,7 @@
       "signInAgain": "Autentifică-te din nou",
       "offline": "Serviciul contului nu poate fi contactat. Arhiva merge mai departe; schimbările stocării din cont așteaptă serviciul.",
       "checkAgain": "Verifică din nou",
-      "googleConnectedNoPassword": "Conectat. Alege întâi o parolă ca să-l poți deconecta.",
+      "connectedNoPassword": "Conectat. Alege întâi o parolă ca să-l poți deconecta.",
       "signInFirst": "Autentifică-te întâi din nou"
     },
     "logOut": {
@@ -468,7 +466,7 @@
       "current": "Parola actuală",
       "new": "Parola nouă",
       "repeat": "Repetă parola nouă",
-      "googleDisconnected": "Google va fi deconectat: conectează-l din nou în Setări după aceea.",
+      "disconnected": "Conturile Google și GitHub conectate vor fi deconectate: conectează-le din nou în Setări după aceea.",
       "submit": "Schimbă parola",
       "errors": {
         "wrong_credentials": "Parola actuală este greșită. Nu s-a schimbat nimic.",
@@ -494,6 +492,7 @@
       "missing": "Contul nu mai listează această stocare. Acest Mac o folosește în continuare.",
       "unreadable": "Un element al contului nu a putut fi citit pe acest Mac. Nu s-a schimbat nimic."
     },
+    "legal": "Folosind un cont Rckeep, accepți <terms>Termenii de utilizare</terms> și ai citit <privacy>Politica de confidențialitate</privacy>.",
     "server": {
       "toggle": "Server propriu",
       "address": "Adresa serverului",
@@ -514,11 +513,12 @@
       "password_too_short": "Prea scurtă: folosește cel puțin 14 caractere.",
       "password_too_guessable": "Prea ușor de ghicit: evită numele tău, emailul și cuvintele uzuale. O frază-parolă generată e cea mai sigură.",
       "registration_closed": "Înregistrarea nu este deschisă pentru această adresă.",
-      "address_has_account": "Această adresă are deja un cont care nu este conectat la Google. Autentifică-te cu parola, apoi conectează Google din Setări.",
-      "google_not_configured": "Autentificarea cu Google nu este configurată pe acest server.",
-      "google_cancelled": "Autentificarea cu Google a fost anulată. Nu s-a schimbat nimic.",
-      "google_failed": "Autentificarea cu Google nu a mers. Încearcă din nou.",
-      "google_in_use": "Acest cont Google este deja conectat la alt cont. Nu s-a schimbat nimic.",
+      "address_has_account": "Această adresă are deja un cont. Intră în el cum a fost creat; apoi poți conecta Google sau GitHub din Setări.",
+      "oauth_not_configured": "Autentificarea cu {{provider}} nu este configurată pe acest server.",
+      "oauth_cancelled": "Autentificarea cu {{provider}} a fost anulată. Nu s-a schimbat nimic.",
+      "oauth_failed": "Autentificarea cu {{provider}} nu a mers. Încearcă din nou.",
+      "oauth_in_use": "Acest cont {{provider}} este deja conectat la alt cont. Nu s-a schimbat nimic.",
+      "github_no_email": "Acest cont GitHub nu are o adresă de email principală verificată. Verifică una pe GitHub, apoi încearcă din nou.",
       "approval_ended": "Cererea s-a încheiat: a fost refuzată, a expirat sau s-au scris prea multe cuvinte greșite. Începe din nou sau folosește cele 24 de cuvinte.",
       "already_answered": "Un alt Mac al tău a răspuns deja la această cerere. Nu s-a schimbat nimic.",
       "session_ended": "Sesiunea ta s-a încheiat. Autentifică-te din nou.",

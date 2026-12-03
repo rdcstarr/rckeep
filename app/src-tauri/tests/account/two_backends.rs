@@ -1,6 +1,7 @@
 //! The whole story with two backends, each with its own Keychain item: create, sign in, sync, key change, log out others, change password, recover, approval, and a restored service.
 
-use rckeep_lib::account::hub::GOOGLE_EVENT;
+use rckeep_lib::account::hub::OAUTH_EVENT;
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::account::state::NoticeKind;
 use rckeep_lib::vault::Stage;
 use serde_json::json;
@@ -131,14 +132,15 @@ async fn two_macs_live_the_whole_account_story_against_one_service_and_one_bucke
     fake.google_identity("code-1", "sub-1", EMAIL, true);
     one.opened.lock().unwrap().clear();
     let (connected, _) = tokio::join!(
-        one.backend.account_google_connect(secret(PASSWORD)),
+        one.backend
+            .account_oauth_connect(Provider::Google, secret(PASSWORD)),
         one.browser_returns("code-1")
     );
     assert!(connected.unwrap().google_connected);
     fake.google_identity("code-2", "sub-1", EMAIL, true);
     let four = Mac::new(&fake, "Four").await;
     let (started, _) = tokio::join!(
-        four.backend.account_google_start(),
+        four.backend.account_oauth_start(Provider::Google),
         four.browser_returns("code-2")
     );
     let rckeep_lib::account::state::AccountStep::Approval { words: six, .. } = started.unwrap()
@@ -152,7 +154,7 @@ async fn two_macs_live_the_whole_account_story_against_one_service_and_one_bucke
         .await
         .unwrap();
     four.until("the fourth Mac is in", |mac| {
-        mac.emitted(GOOGLE_EVENT)
+        mac.emitted(OAUTH_EVENT)
             .contains(&json!({ "step": "done", "stage": "ready" }))
     })
     .await;

@@ -1,0 +1,17 @@
+[
+    {
+        "server": "https://keep.example.test:8443",
+        "seed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "verifier": "yKb5s4DraaD57weSSDEH9appQWzb_QwwiMx52X-n_gU"
+    },
+    {
+        "server": "https://api.rckeep.com",
+        "seed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        "verifier": "s8LQzxXrvBqEdVWMUGDL8-Nwv6grQI7JM6B2H8Plgac"
+    },
+    {
+        "server": "https://localhost:8443",
+        "seed": "Zm9vYmFyLXNlZWRfd2l0aC11cmwtc2FmZS1jaGFycy0wMTIzNDU2Nzg5",
+        "verifier": "jiCOIn9Xb7hnuedaCnii7fHvBdUoxQQiRP38IEFoSks"
+    }
+]

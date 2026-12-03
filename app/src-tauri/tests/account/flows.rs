@@ -7,6 +7,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rckeep_lib::account::flows::{
     self, ApprovalWait, NewAccount, POLL_INTERVAL, Progress, SignedIn,
 };
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::account::wire::{Challenge, ChallengeSecret, EndedReason, Grant, Kdf, Token};
 use rckeep_lib::account::{Client, Error};
 use rckeep_lib::keys::{
@@ -555,6 +556,7 @@ async fn a_new_mac_waits_for_the_approval_and_opens_the_key_it_brings() {
     let secret = ChallengeSecret::new(b64(&[8; 32]));
     let keys = words.derive(challenge.as_str(), client.server()).unwrap();
     let wait = ApprovalWait::new(
+        Provider::Google,
         client.server(),
         challenge.clone(),
         secret,
@@ -611,6 +613,7 @@ async fn a_new_mac_learns_that_the_approval_ended_and_never_trusts_a_key_that_do
     let client = mock.client().await;
     let words = ApprovalWords::generate().unwrap();
     let wait = ApprovalWait::new(
+        Provider::Google,
         client.server(),
         Challenge::new(new_id().hyphenated().to_string()),
         ChallengeSecret::new(b64(&[8; 32])),
@@ -679,8 +682,9 @@ async fn a_google_challenge_opens_with_the_twenty_four_words() {
             .with("/recovery_slot", b64(&slot)),
     );
     let challenge = Challenge::new(new_id().hyphenated().to_string());
-    let session = flows::google_recover(
+    let session = flows::oauth_recover(
         &client,
+        Provider::Google,
         &challenge,
         &ChallengeSecret::new(b64(&[8; 32])),
         phrase.text().as_str(),
@@ -708,7 +712,7 @@ async fn google_is_connected_and_disconnected_with_the_current_password() {
     let proved = PasswordKey::derive(&password, &params)
         .unwrap()
         .auth_key(client.server());
-    let code = rckeep_lib::account::wire::GoogleCode {
+    let code = rckeep_lib::account::wire::OAuthCode::Google {
         code: "authorization-code",
         verifier: "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
         redirect: "http://127.0.0.1:51234/callback",
@@ -717,7 +721,7 @@ async fn google_is_connected_and_disconnected_with_the_current_password() {
     };
     mock.serve("post-auth-params", "success");
     mock.serve("put-account-google", "success");
-    flows::connect_google(&client, &session, EMAIL, &password, &code)
+    flows::connect_oauth(&client, &session, EMAIL, &password, &code)
         .await
         .unwrap();
     let put = &mock.seen_for("put-account-google")[0];
@@ -729,7 +733,7 @@ async fn google_is_connected_and_disconnected_with_the_current_password() {
 
     mock.serve("post-auth-params", "success");
     mock.serve("delete-account-google", "success");
-    flows::disconnect_google(&client, &session, EMAIL, &password)
+    flows::disconnect_oauth(&client, Provider::Google, &session, EMAIL, &password)
         .await
         .unwrap();
     let delete = &mock.seen_for("delete-account-google")[0];
@@ -971,6 +975,7 @@ async fn waiting_for(
         )
         .with("/account_id", account_id.to_string());
     let wait = ApprovalWait::new(
+        Provider::Google,
         client.server(),
         challenge,
         ChallengeSecret::new(b64(&[8; 32])),
@@ -1302,6 +1307,7 @@ async fn a_lifetime_that_is_not_one_ends_the_wait_without_a_panic() {
         (Duration::ZERO, true),
     ] {
         let wait = ApprovalWait::new(
+            Provider::Google,
             client.server(),
             Challenge::new(new_id().hyphenated().to_string()),
             ChallengeSecret::new(b64(&[8; 32])),

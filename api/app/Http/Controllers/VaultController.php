@@ -29,8 +29,8 @@ class VaultController
         $account = $request->user();
 
         return response()->json([
-            // A Mac that came in through Google was never told the address, nor what another Mac changed since.
-            'account' => ['email' => $account->email, 'has_password' => $account->hasPassword(), 'google' => $account->google_sub !== null],
+            // A Mac that came in through Google or GitHub was never told the address, nor what another Mac changed since.
+            'account' => ['email' => $account->email, 'has_password' => $account->hasPassword(), 'google' => $account->google_sub !== null, 'github' => $account->github_id !== null],
             'items' => $account->items()->orderBy('created_at')->orderBy('id')->get()->map->toWire()->all(),
         ]);
     }

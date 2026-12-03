@@ -7,12 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * A proven Google identity waiting to be opened: approved by another Mac, or by the account's words.
+ * A proven Google or GitHub identity waiting to be opened: approved by another Mac, or by the account's words.
  *
  * @property string $id
  * @property string $secret_hash
  * @property string $account_id
- * @property string $google_sub
+ * @property string|null $google_sub
+ * @property string|null $github_id
  * @property string $mac_name
  * @property string $state
  * @property string|null $ended_reason

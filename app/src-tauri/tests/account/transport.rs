@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::account::wire::{Challenge, Token};
 use rckeep_lib::account::{Client, Error};
 
@@ -515,7 +516,7 @@ async fn an_answer_with_an_unknown_word_or_a_missing_or_loose_member_is_refused(
             "malformed_answer"
         );
     }
-    let code = rckeep_lib::account::wire::GoogleCode {
+    let code = rckeep_lib::account::wire::OAuthCode::Google {
         code: "c",
         verifier: "v",
         redirect: "http://127.0.0.1:1/cb",
@@ -527,7 +528,7 @@ async fn an_answer_with_an_unknown_word_or_a_missing_or_loose_member_is_refused(
         Reply::example("post-auth-google", "registration").with("/status", "galaxy"),
     );
     assert_eq!(
-        client.google_exchange(&code).await.unwrap_err().code(),
+        client.oauth_exchange(&code).await.unwrap_err().code(),
         "malformed_answer"
     );
     mock.arm(
@@ -535,7 +536,7 @@ async fn an_answer_with_an_unknown_word_or_a_missing_or_loose_member_is_refused(
         Reply::example("post-auth-google", "registration").without("/email"),
     );
     assert_eq!(
-        client.google_exchange(&code).await.unwrap_err().code(),
+        client.oauth_exchange(&code).await.unwrap_err().code(),
         "malformed_answer"
     );
     for (name, pointer, value) in [
@@ -547,7 +548,8 @@ async fn an_answer_with_an_unknown_word_or_a_missing_or_loose_member_is_refused(
             Reply::example("post-auth-google-result", name).with(pointer, value),
         );
         let error = client
-            .google_result(
+            .oauth_result(
+                Provider::Google,
                 &challenge,
                 &rckeep_lib::account::wire::ChallengeSecret::new("s".to_owned()),
                 &key,
@@ -572,7 +574,11 @@ async fn an_answer_with_an_unknown_word_or_a_missing_or_loose_member_is_refused(
         Reply::example("get-auth-google", "success").without("/client_id"),
     );
     assert_eq!(
-        client.google_client_id().await.unwrap_err().code(),
+        client
+            .oauth_client_id(Provider::Google)
+            .await
+            .unwrap_err()
+            .code(),
         "malformed_answer"
     );
     for text in ["AAAA=", "AA+A", "A", "AB"] {
@@ -600,7 +606,7 @@ async fn an_answer_with_an_unknown_word_or_a_missing_or_loose_member_is_refused(
 fn nothing_secret_is_printed_by_debug() {
     let token = Token::new("7|secretsecretsecretsecretsecret".to_owned());
     assert!(!format!("{token:?}").contains("secret"));
-    let code = rckeep_lib::account::wire::GoogleCode {
+    let code = rckeep_lib::account::wire::OAuthCode::Google {
         code: "the-code",
         verifier: "the-verifier",
         redirect: "r",

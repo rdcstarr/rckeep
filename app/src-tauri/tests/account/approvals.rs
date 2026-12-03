@@ -2,7 +2,8 @@
 
 use std::time::{Duration, Instant};
 
-use rckeep_lib::account::hub::{APPROVALS_EVENT, GOOGLE_EVENT};
+use rckeep_lib::account::hub::{APPROVALS_EVENT, OAUTH_EVENT};
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::account::state::AccountStep;
 use rckeep_lib::account::wire::ApprovalState;
 use rckeep_lib::keys::{ApprovalWords, KdfParams, PasswordKey};
@@ -32,7 +33,7 @@ async fn waiting_pair_polling(
     fake.google_identity("code-1", SUB, EMAIL, true);
     let new = Mac::over_timed(fake, "New Mac", Default::default(), timing).await;
     let (started, _) = tokio::join!(
-        new.backend.account_google_start(),
+        new.backend.account_oauth_start(Provider::Google),
         new.browser_returns("code-1")
     );
     let AccountStep::Approval { words, .. } = started.unwrap() else {
@@ -46,7 +47,7 @@ async fn a_cancel_while_the_approved_answer_is_on_its_way_lets_it_arrive_and_dro
  {
     let fake = Fake::start().await;
     let mut timing = super::harness::quick();
-    timing.google_poll = Duration::from_secs(2);
+    timing.oauth_poll = Duration::from_secs(2);
     let (approver, new, words) = waiting_pair_polling(&fake, timing).await;
     let sessions = fake.sessions(EMAIL);
     // The first poll has been answered; the next one is held on its way, after the service already approved.
@@ -73,7 +74,7 @@ async fn a_cancel_while_the_approved_answer_is_on_its_way_lets_it_arrive_and_dro
     }
     assert_eq!(fake.sessions(EMAIL), sessions);
     assert!(new.holds_nothing());
-    assert!(new.emitted(GOOGLE_EVENT).is_empty());
+    assert!(new.emitted(OAUTH_EVENT).is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -160,7 +161,7 @@ async fn a_waiting_request_is_emitted_when_it_changes_and_not_when_it_does_not()
         .await
         .unwrap();
     new.until("the new Mac is in", |mac| {
-        mac.emitted(GOOGLE_EVENT)
+        mac.emitted(OAUTH_EVENT)
             .contains(&json!({ "step": "done", "stage": "connect" }))
     })
     .await;
@@ -473,7 +474,7 @@ fn fake_owner(fake: &Fake, mac: &Mac) -> super::harness::Owner {
 async fn a_request_says_whether_this_very_session_answered_it() {
     let fake = Fake::start().await;
     let mut slow = super::harness::quick();
-    slow.google_poll = Duration::from_secs(60);
+    slow.oauth_poll = Duration::from_secs(60);
     let (first, new, words) = waiting_pair_polling(&fake, slow).await;
     let second = Mac::new(&fake, "Second signed in").await;
     second.sign_in_as(&fake, &fake_owner(&fake, &first));
@@ -499,7 +500,7 @@ async fn a_request_says_whether_this_very_session_answered_it() {
     // A wrong 24-word try on the new Mac costs a try and leaves the answer, and who gave it, as they were.
     let tried = new
         .backend
-        .account_google_use_words(Zeroizing::new(fresh_words()))
+        .account_oauth_use_words(Zeroizing::new(fresh_words()))
         .await;
     assert_eq!(tried.unwrap_err().code, "wrong_words");
     let after = first.backend.account_approvals().await.unwrap();

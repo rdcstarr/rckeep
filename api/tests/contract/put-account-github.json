@@ -1,0 +1,93 @@
+{
+    "endpoint": "PUT /v1/account/github",
+    "examples": [
+        {
+            "name": "invalid_credentials",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                },
+                "body": {
+                    "current_auth_key": "<b64u:32>",
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 403,
+                "body": {
+                    "error": "invalid_credentials"
+                }
+            }
+        },
+        {
+            "name": "success",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                },
+                "body": {
+                    "current_auth_key": "<b64u:32>",
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 200,
+                "body": {
+                    "status": "connected"
+                }
+            }
+        },
+        {
+            "name": "github_connected",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                },
+                "body": {
+                    "current_auth_key": "<b64u:32>",
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 409,
+                "body": {
+                    "error": "github_connected"
+                }
+            }
+        },
+        {
+            "name": "github_in_use",
+            "request": {
+                "headers": {
+                    "User-Agent": "Rckeep/0.3.0",
+                    "Authorization": "Bearer <token>"
+                },
+                "body": {
+                    "current_auth_key": "<b64u:32>",
+                    "code": "authorization-code",
+                    "seed": "<b64u:32>",
+                    "redirect": "http://127.0.0.1:51234/callback",
+                    "name": "New Mac"
+                }
+            },
+            "response": {
+                "status": 409,
+                "body": {
+                    "error": "github_in_use"
+                }
+            }
+        }
+    ]
+}

@@ -5,7 +5,8 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rckeep_lib::account::flows::{self, ApprovalWait, NewAccount, SignedIn};
-use rckeep_lib::account::wire::{Challenge, ChallengeSecret, GoogleCode, Grant, Token};
+use rckeep_lib::account::provider::Provider;
+use rckeep_lib::account::wire::{Challenge, ChallengeSecret, Grant, OAuthCode, Token};
 use rckeep_lib::keys::{AccountKey, ApprovalWords, RecoveryPhrase, wrap_account_key};
 use rckeep_lib::storages::new_id;
 
@@ -46,7 +47,7 @@ async fn proofs_sent(words: &str, six: &ApprovalWords, challenge: &str) -> Vec<(
     )
     .unwrap();
     let grant = Grant::new(b64(&[5; 32]));
-    let google = GoogleCode {
+    let google = OAuthCode::Google {
         code: "code",
         verifier: "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
         redirect: "http://127.0.0.1:51234/callback",
@@ -88,23 +89,24 @@ async fn proofs_sent(words: &str, six: &ApprovalWords, challenge: &str) -> Vec<(
 
     mock.serve("post-auth-params", "success");
     mock.serve("put-account-google", "success");
-    flows::connect_google(&client, &session, EMAIL, PASSWORD, &google)
+    flows::connect_oauth(&client, &session, EMAIL, PASSWORD, &google)
         .await
         .unwrap();
     mock.serve("post-auth-params", "success");
     mock.serve("delete-account-google", "success");
-    flows::disconnect_google(&client, &session, EMAIL, PASSWORD)
+    flows::disconnect_oauth(&client, Provider::Google, &session, EMAIL, PASSWORD)
         .await
         .unwrap();
 
     mock.serve("post-auth-google-recover", "invalid_credentials");
     let attempt = Challenge::new(challenge.to_owned());
     assert!(
-        flows::google_recover(&client, &attempt, &secret(), words)
+        flows::oauth_recover(&client, Provider::Google, &attempt, &secret(), words)
             .await
             .is_err()
     );
     let wait = ApprovalWait::new(
+        Provider::Google,
         client.server(),
         attempt,
         secret(),

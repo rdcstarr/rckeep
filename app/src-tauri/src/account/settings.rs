@@ -3,12 +3,13 @@
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use super::client::Expect;
+use super::client::{Client, Expect};
 use super::error::Error;
 use super::failure::AccountError;
 use super::flows;
 use super::hub::{ACCOUNT_EVENT, Found, HOSTED};
 use super::keep;
+use super::provider::Provider;
 use super::state::{AccountState, LoggedOut, NoticeKind};
 use super::sync::seal_storage;
 use crate::backend::Backend;
@@ -16,6 +17,25 @@ use crate::keys::{check_password, generate_passphrase};
 use crate::storages::next_revision;
 use crate::transfers::UPDATING;
 use crate::vault::Stage;
+
+/// What the service answered when it was asked for each provider's client.
+struct Offers {
+    /// The answer about Google.
+    google: Result<Option<String>, Error>,
+    /// The answer about GitHub; a service older than GitHub's sign-in refuses it.
+    github: Result<Option<String>, Error>,
+}
+
+impl Offers {
+    /// Asks `client` for both providers' clients at once.
+    async fn ask(client: &Client) -> Self {
+        let (google, github) = tokio::join!(
+            client.oauth_client_id(Provider::Google),
+            client.oauth_client_id(Provider::GitHub)
+        );
+        Self { google, github }
+    }
+}
 
 impl Backend {
     /// The account as this Mac knows it, from the Keychain and from what the last call to the service found; it asks nothing.
@@ -38,8 +58,10 @@ impl Backend {
             hosted_server: server == HOSTED,
             server,
             google_available: inner.google_available,
+            github_available: inner.github_available,
             has_password: account.is_some_and(|account| account.has_password),
             google_connected: account.is_some_and(|account| account.google_connected),
+            github_connected: account.is_some_and(|account| account.github_connected),
             sign_in_again: account.is_some_and(|account| account.token.is_none()),
             offline: inner.offline,
             upgrade_required: inner.upgrade_required,
@@ -109,8 +131,8 @@ impl Backend {
                 (HOSTED.to_string(), reached)
             }
         };
-        let google = match &reached {
-            Ok(client) => Some(client.google_client_id().await),
+        let offers = match &reached {
+            Ok(client) => Some(Offers::ask(client).await),
             Err(_) => None,
         };
         {
@@ -130,10 +152,11 @@ impl Backend {
                     "other" => AccountError::new("other"),
                     _ => AccountError::keychain(message),
                 })?;
-            // Another service is another answer: what the one that was left said, of Google, of this version and of being reached, is not carried over.
+            // Another service is another answer: what the one that was left said, of Google and GitHub, of this version and of being reached, is not carried over.
             // A flow under way is with the server that was left, and the screens name the new one: it ends before it can take the lock.
             self.account.session.cancel();
             inner.google_available = None;
+            inner.github_available = None;
             inner.upgrade_required = false;
             inner.offline = matches!(
                 &reached,
@@ -141,8 +164,8 @@ impl Backend {
             );
             inner.client = reached.ok().map(|client| (server.clone(), client));
         }
-        if let Some(answer) = google {
-            self.note_google(&server, answer);
+        if let Some(offers) = offers {
+            self.note_offers(&server, offers);
         }
         self.publish();
         self.account_state()
@@ -154,31 +177,37 @@ impl Backend {
         Ok(keep::server(item.as_ref()))
     }
 
-    /// Asks the service whether it has Google, which the screens need to offer it; a failure leaves what was known.
-    async fn learn_google_available(&self) {
+    /// Asks the service which providers it has, which the screens need to offer them; a failure leaves what was known.
+    async fn learn_offers(&self) {
         let Ok(item) = self.secrets.load() else {
             return;
         };
         let server = keep::server(item.as_ref());
         if let Ok(client) = self.account.client(&server).await {
-            let answer = client.google_client_id().await;
-            self.note_google(&server, answer);
+            self.note_offers(&server, Offers::ask(&client).await);
             self.publish();
         }
     }
 
     /// What is done at launch and whenever the window comes to the front: learn what the service offers, then sync.
     pub async fn account_refresh(&self) {
-        self.learn_google_available().await;
+        self.learn_offers().await;
         let _ = self.sync_with(None).await;
     }
 
-    /// Notes what `server` answered when it was asked for its Google client: whether it has one, or that it refuses this version.
-    fn note_google(&self, server: &str, answer: Result<Option<String>, Error>) {
-        self.note(server, |inner| match answer {
-            Ok(id) => inner.google_available = Some(id.is_some()),
-            Err(Error::UpgradeRequired) => inner.upgrade_required = true,
-            Err(_) => {}
+    /// Notes what `server` answered when it was asked for its clients: whether it has each, or that it refuses this version.
+    fn note_offers(&self, server: &str, offers: Offers) {
+        self.note(server, |inner| {
+            for (answer, available) in [
+                (offers.google, &mut inner.google_available),
+                (offers.github, &mut inner.github_available),
+            ] {
+                match answer {
+                    Ok(id) => *available = Some(id.is_some()),
+                    Err(Error::UpgradeRequired) => inner.upgrade_required = true,
+                    Err(_) => {}
+                }
+            }
         });
     }
 
@@ -190,7 +219,7 @@ impl Backend {
         }
     }
 
-    /// Asks the service now: the account's items when signed in, otherwise whether it has Google.
+    /// Asks the service now: the account's items when signed in, otherwise which providers it has.
     pub async fn account_sync_now(&self) -> Result<AccountState, AccountError> {
         let item = self.secrets.load().map_err(AccountError::keychain)?;
         match item.and_then(|item| item.account) {
@@ -203,8 +232,7 @@ impl Backend {
                 match self.account.client(&server).await {
                     Ok(client) => {
                         self.note(&server, |inner| inner.offline = false);
-                        let answer = client.google_client_id().await;
-                        self.note_google(&server, answer);
+                        self.note_offers(&server, Offers::ask(&client).await);
                     }
                     Err(error) => {
                         let offline =
@@ -256,8 +284,9 @@ impl Backend {
                             && keep::account_id(held) == Some(signed.account_id)
                         {
                             held.token = Some(token.as_str().to_string());
-                            // The service ends the Google connection with the old password.
+                            // The service ends the Google and GitHub connections with the old password.
                             held.google_connected = false;
+                            held.github_connected = false;
                         }
                         Ok(())
                     })

@@ -37,7 +37,8 @@ mod run;
 #[path = "e2e/storage.rs"]
 mod storage;
 
-use rckeep_lib::account::hub::{ACCOUNT_EVENT, GOOGLE_EVENT};
+use rckeep_lib::account::hub::{ACCOUNT_EVENT, OAUTH_EVENT};
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::account::state::{AccountStep, ApprovalRequest, Confirmed, NoticeKind};
 use rckeep_lib::account::wire::ApprovalState;
 use rckeep_lib::keys::{ApprovalWords, RecoveryPhrase};
@@ -707,23 +708,23 @@ async fn google_denied_answered_on_two_macs_at_once_and_opened_with_the_24_words
         .unwrap();
     assert!(matches!(late.code, "already_answered" | "approval_ended"));
     google::tells(&racing, json!({ "step": "done", "stage": "ready" })).await;
-    assert_eq!(racing.emitted(GOOGLE_EVENT).len(), 1);
+    assert_eq!(racing.emitted(OAUTH_EVENT).len(), 1);
 
     // The 24 words open the account on a new Mac without an approval and without a mailed code.
     let last = Mac::new(&run.env, "Last").await;
     asks_to_be_approved(&last, &who).await;
     let invalid = last
         .backend
-        .account_google_use_words(secret("one two"))
+        .account_oauth_use_words(secret("one two"))
         .await;
     assert_eq!(code_of(invalid), "invalid_words");
     let other = RecoveryPhrase::generate().unwrap().text().to_string();
-    let wrong = last.backend.account_google_use_words(secret(&other)).await;
+    let wrong = last.backend.account_oauth_use_words(secret(&other)).await;
     assert_eq!(code_of(wrong), "wrong_words");
     assert!(last.holds_nothing());
     let step = done(
         "the 24 words",
-        last.backend.account_google_use_words(secret(&words)).await,
+        last.backend.account_oauth_use_words(secret(&words)).await,
     );
     assert_at(&step, Stage::Ready);
     same("the account's words", &last.account()["words"], &words);
@@ -764,14 +765,14 @@ async fn google_is_connected_and_disconnected_in_settings_with_the_password() {
     // Disconnecting asks for the password too; after it Google signs nobody in to this account.
     let none = one
         .backend
-        .account_google_disconnect(secret("not the password at all"))
+        .account_oauth_disconnect(Provider::Google, secret("not the password at all"))
         .await;
     assert_eq!(code_of(none), "wrong_credentials");
     assert!(one.state().google_connected);
     let state = done(
         "disconnecting Google",
         one.backend
-            .account_google_disconnect(secret(&password))
+            .account_oauth_disconnect(Provider::Google, secret(&password))
             .await,
     );
     assert!(!state.google_connected);
@@ -794,8 +795,8 @@ async fn google_is_not_offered_by_a_service_that_has_no_client() {
     let mac = Mac::new(&run.env, "Mac").await;
     let state = mac.backend.account_sync_now().await.unwrap();
     assert_eq!(state.google_available, Some(false));
-    let none = mac.backend.account_google_start().await;
-    assert_eq!(code_of(none), "google_not_configured");
+    let none = mac.backend.account_oauth_start(Provider::Google).await;
+    assert_eq!(code_of(none), "oauth_not_configured");
     assert!(
         mac.opened.lock().unwrap().is_empty(),
         "the browser must not be opened"

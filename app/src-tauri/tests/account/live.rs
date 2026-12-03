@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use rckeep_lib::account::Client;
 use rckeep_lib::account::flows;
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::account::wire::{Challenge, ChallengeSecret, Grant, Handle, Token};
 use rckeep_lib::storages::new_id;
 
@@ -99,7 +100,7 @@ async fn a_running_service_answers_the_stateless_examples_as_the_files_say() {
     assert_eq!(
         code(
             client
-                .google_result(&unknown, &secret, &key)
+                .oauth_result(Provider::Google, &unknown, &secret, &key)
                 .await
                 .map(|_| ())
         ),
@@ -108,13 +109,13 @@ async fn a_running_service_answers_the_stateless_examples_as_the_files_say() {
     assert_eq!(
         code(
             client
-                .google_recover(&unknown, &secret, &key)
+                .oauth_recover(Provider::Google, &unknown, &secret, &key)
                 .await
                 .map(|_| ())
         ),
         "invalid_challenge"
     );
-    assert!(client.google_client_id().await.is_ok());
+    assert!(client.oauth_client_id(Provider::Google).await.is_ok());
     let _ = (Grant::new(b64()), flows::POLL_INTERVAL);
 
     let old = connect("0.0.1").await;

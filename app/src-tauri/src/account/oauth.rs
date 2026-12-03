@@ -1,4 +1,4 @@
-//! Google in the system browser: PKCE, a loopback listener that only the right callback ends, and what follows the browser.
+//! A provider's sign-in in the system browser: PKCE, a loopback listener that only the right callback ends, and what follows the browser.
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -18,17 +18,15 @@ use zeroize::Zeroizing;
 use super::error::Error;
 use super::failure::AccountError;
 use super::flows::{self, ApprovalWait, Progress};
-use super::hub::{Browser, GOOGLE_EVENT};
+use super::hub::{Browser, OAUTH_EVENT};
 use super::keep;
-use super::session::{Flow, GoogleWaiting};
+use super::provider::Provider;
+use super::session::{Flow, OAuthWaiting};
 use super::signin::{Joined, Start};
-use super::state::{AccountState, AccountStep, google_event};
-use super::wire::{GoogleCode, GoogleOutcome};
+use super::state::{AccountState, AccountStep, oauth_event};
+use super::wire::OAuthOutcome;
 use crate::backend::Backend;
-use crate::keys::{ApprovalWords, RecoveryPhrase, google_nonce};
-
-/// Where Google's consent page is.
-const AUTHORIZE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+use crate::keys::{ApprovalWords, RecoveryPhrase};
 
 /// The only path the listener answers as the callback.
 const CALLBACK: &str = "/callback";
@@ -47,8 +45,8 @@ pub struct Authorized {
     pub verifier: Zeroizing<String>,
     /// The loopback address the code was issued for.
     pub redirect: String,
-    /// What the nonce of the consent page was made from, together with the server it is for.
-    pub nonce: String,
+    /// The random value of the attempt, which the provider makes what it needs of together with the server it is for.
+    pub seed: String,
 }
 
 /// Why the browser part gave nothing.
@@ -56,7 +54,7 @@ pub struct Authorized {
 pub enum Declined {
     /// The owner closed the page or refused, five minutes passed, or the flow was cancelled.
     Cancelled,
-    /// The page could not be opened or Google answered with something else.
+    /// The page could not be opened or the provider answered with something else.
     Failed,
 }
 
@@ -64,8 +62,8 @@ impl From<Declined> for AccountError {
     /// Names why the browser part gave nothing.
     fn from(declined: Declined) -> Self {
         Self::new(match declined {
-            Declined::Cancelled => "google_cancelled",
-            Declined::Failed => "google_failed",
+            Declined::Cancelled => "oauth_cancelled",
+            Declined::Failed => "oauth_failed",
         })
     }
 }
@@ -101,7 +99,7 @@ async fn respond(stream: &mut TcpStream, status: &str, body: &str) {
 
 /// What the callback said.
 enum Callback {
-    /// Google gave a code.
+    /// The provider gave a code.
     Code(Zeroizing<String>),
     /// The owner refused.
     Refused,
@@ -162,12 +160,13 @@ async fn serve_one(mut stream: TcpStream, expected: Arc<str>, verdict: mpsc::Sen
     let _ = verdict.send(callback).await;
 }
 
-/// Opens Google's consent page for a sign-in to `server` and waits on a loopback port for the answer, at most `wait`.
+/// Opens `provider`'s consent page for a sign-in to `server` and waits on a loopback port for the answer, at most `wait`.
 ///
-/// The nonce Google puts in its answer is made for `server`, so what comes back is worth nothing at another service.
+/// What the provider's answer is bound to is made for `server`, so what comes back is worth nothing at another service.
 /// Only a GET of the callback path with the right `state` ends the wait; everything else is answered and ignored.
 /// The port is closed when this returns, whatever way.
 pub async fn authorize(
+    provider: Provider,
     server: &str,
     client_id: &str,
     browser: &Browser,
@@ -179,20 +178,23 @@ pub async fn authorize(
         .map_err(|_| Declined::Failed)?;
     let port = listener.local_addr().map_err(|_| Declined::Failed)?.port();
     let redirect = format!("http://127.0.0.1:{port}{CALLBACK}");
-    let verifier = random_text();
     let state: Arc<str> = random_text().as_str().into();
-    let nonce = random_text().as_str().to_string();
+    let seed = random_text().as_str().to_string();
+    // A provider with no nonce binds the code to `server` through the verifier, which is never sent: the service derives it again.
+    let verifier = provider
+        .derived_verifier(server, &seed)
+        .map_or_else(random_text, Zeroizing::new);
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-    let mut url = Url::parse(AUTHORIZE).expect("a constant address parses");
+    let mut url = Url::parse(provider.authorize_endpoint()).expect("a constant address parses");
     url.query_pairs_mut()
         .append_pair("client_id", client_id)
         .append_pair("redirect_uri", &redirect)
         .append_pair("response_type", "code")
-        .append_pair("scope", "openid email")
+        .append_pair("scope", provider.scope())
         .append_pair("code_challenge", &challenge)
         .append_pair("code_challenge_method", "S256")
         .append_pair("state", &state)
-        .append_pair("nonce", &google_nonce(server, &nonce));
+        .extend_pairs(provider.authorize_parameters(server, &seed));
     let (verdict, mut heard) = mpsc::channel(1);
     // The browser is opened only once the port is held, so the redirect can never reach another listener.
     browser(url.as_str()).map_err(|_| Declined::Failed)?;
@@ -209,7 +211,12 @@ pub async fn authorize(
             }
             callback = heard.recv() => match callback {
                 Some(Callback::Code(code)) => {
-                    return Ok(Authorized { code, verifier, redirect, nonce });
+                    return Ok(Authorized {
+                        code,
+                        verifier,
+                        redirect,
+                        seed,
+                    });
                 }
                 Some(Callback::Refused) => return Err(Declined::Cancelled),
                 _ => return Err(Declined::Failed),
@@ -219,25 +226,32 @@ pub async fn authorize(
 }
 
 impl Backend {
-    /// The Google client of the service, or the refusal that says there is none.
-    async fn google_client_id(client: &super::client::Client) -> Result<String, Error> {
+    /// The client the service has for `provider`, or the refusal that says there is none.
+    async fn oauth_client_id(
+        provider: Provider,
+        client: &super::client::Client,
+    ) -> Result<String, Error> {
         client
-            .google_client_id()
+            .oauth_client_id(provider)
             .await?
-            .ok_or(Error::GoogleNotConfigured)
+            .ok_or_else(|| provider.not_configured())
     }
 
-    /// Opens the browser and waits for the owner; what follows is the step to show, or arrives through `GOOGLE_EVENT`.
-    pub async fn account_google_start(&self) -> Result<AccountStep, AccountError> {
-        let server = self.start_server(Start::Google, "")?;
+    /// Opens the browser and waits for the owner; what follows is the step to show, or arrives through `OAUTH_EVENT`.
+    pub async fn account_oauth_start(
+        &self,
+        provider: Provider,
+    ) -> Result<AccountStep, AccountError> {
+        let server = self.start_server(Start::OAuth, "")?;
         let (ticket, cancel) = self.account.session.begin_browser();
         let client = self.account.fresh_client(&server).await?;
-        let client_id = Self::google_client_id(&client).await?;
+        let client_id = Self::oauth_client_id(provider, &client).await?;
         // The owner may have left while the service was asked: then the browser is not opened.
         if !self.account.session.is_current(ticket) {
             return Err(Declined::Cancelled.into());
         }
         let authorized = authorize(
+            provider,
             client.server(),
             &client_id,
             &self.account.browser,
@@ -248,15 +262,10 @@ impl Backend {
         if !self.account.session.is_current(ticket) {
             return Err(Declined::Cancelled.into());
         }
-        let exchange = GoogleCode {
-            code: &authorized.code,
-            verifier: &authorized.verifier,
-            redirect: &authorized.redirect,
-            nonce: &authorized.nonce,
-            name: &self.account.sent_name(),
-        };
-        match client.google_exchange(&exchange).await? {
-            GoogleOutcome::Challenge {
+        let name = self.account.sent_name();
+        let exchange = provider.exchange(&authorized, &name);
+        match client.oauth_exchange(&exchange).await? {
+            OAuthOutcome::Challenge {
                 challenge,
                 secret,
                 expires_in,
@@ -265,6 +274,7 @@ impl Backend {
                 let stop = Arc::new(AtomicBool::new(false));
                 let wait = Arc::new(
                     ApprovalWait::new(
+                        provider,
                         client.server(),
                         challenge.clone(),
                         secret.clone(),
@@ -279,20 +289,20 @@ impl Backend {
                     self.clone()
                         .wait_for_approval(ticket, client.clone(), wait, started),
                 );
-                let waiting = GoogleWaiting::new(client, challenge, secret, stop);
+                let waiting = OAuthWaiting::new(provider, client, challenge, secret, stop);
                 // The wait begins only once it is held, so an approval that comes at once finds the flow.
-                self.hold(ticket, Flow::GoogleWaiting(Box::new(waiting)))?;
+                self.hold(ticket, Flow::OAuthWaiting(Box::new(waiting)))?;
                 let _ = go.send(());
                 Ok(AccountStep::Approval {
                     words: words.text().split(' ').map(str::to_string).collect(),
                     expires_in_seconds: expires_in,
                 })
             }
-            GoogleOutcome::Registration { grant, email } => {
-                self.show_words(ticket, client, email, grant, None, true)
+            OAuthOutcome::Registration { grant, email } => {
+                self.show_words(ticket, client, email, grant, None, Some(provider))
                     .await
             }
-            GoogleOutcome::Pending { handle, email } => {
+            OAuthOutcome::Pending { handle, email } => {
                 let server = client.server().to_string();
                 self.hold(
                     ticket,
@@ -301,7 +311,7 @@ impl Backend {
                         email: email.clone(),
                         password: None,
                         handle,
-                        from_google: true,
+                        provider: Some(provider),
                     })),
                 )?;
                 Ok(AccountStep::Code {
@@ -314,7 +324,7 @@ impl Backend {
         }
     }
 
-    /// Asks in the background until a signed-in Mac approves, denies or the request ends, then says how it ended through `GOOGLE_EVENT`.
+    /// Asks in the background until a signed-in Mac approves, denies or the request ends, then says how it ended through `OAUTH_EVENT`.
     async fn wait_for_approval(
         self,
         ticket: u64,
@@ -327,12 +337,12 @@ impl Backend {
         }
         let mut told = false;
         let outcome = wait
-            .until_settled(&client, self.account.timing.google_poll, |mismatch, _| {
+            .until_settled(&client, self.account.timing.oauth_poll, |mismatch, _| {
                 // The words that were typed are not the ones shown: said once, and the wait goes on.
                 if mismatch && !told {
                     self.account.emit(
-                        GOOGLE_EVENT,
-                        google_event(&Err(AccountError::new("words_mismatch"))),
+                        OAUTH_EVENT,
+                        oauth_event(&Err(AccountError::new("words_mismatch"))),
                     );
                 }
                 told = mismatch;
@@ -341,10 +351,10 @@ impl Backend {
         let result = match outcome {
             Ok(Progress::Approved(signed)) => {
                 // Taken out of the session first, so that the 24 words cannot also finish it.
-                let Some(Flow::GoogleWaiting(mut waiting)) = self
+                let Some(Flow::OAuthWaiting(mut waiting)) = self
                     .account
                     .session
-                    .take_with(ticket, |flow| matches!(flow, Flow::GoogleWaiting(_)))
+                    .take_with(ticket, |flow| matches!(flow, Flow::OAuthWaiting(_)))
                 else {
                     // Nobody awaits it any more, and the request that brought it has come back: the session it hands over is ended.
                     let _ = client.logout(&signed.token).await;
@@ -355,7 +365,8 @@ impl Backend {
                     email: String::new(),
                     words: None,
                     has_password: false,
-                    google_connected: true,
+                    google_connected: waiting.provider == Provider::Google,
+                    github_connected: waiting.provider == Provider::GitHub,
                     sets_password: false,
                 };
                 self.establish(&client, signed, joined, None, ticket)
@@ -376,9 +387,9 @@ impl Backend {
             let _ = self
                 .account
                 .session
-                .take_with(ticket, |flow| matches!(flow, Flow::GoogleWaiting(_)));
+                .take_with(ticket, |flow| matches!(flow, Flow::OAuthWaiting(_)));
         }
-        self.account.emit(GOOGLE_EVENT, google_event(&result));
+        self.account.emit(OAUTH_EVENT, oauth_event(&result));
     }
 
     /// Says that the request is over, while the flow is still held and the 24 words are not being tried; it stays held, ended, so that they say it too.
@@ -398,14 +409,14 @@ impl Backend {
             });
         if matches!(over, Some((_, true))) {
             self.account.emit(
-                GOOGLE_EVENT,
-                google_event(&Err(AccountError::new("approval_ended"))),
+                OAUTH_EVENT,
+                oauth_event(&Err(AccountError::new("approval_ended"))),
             );
         }
     }
 
     /// Opens the account with its 24 words instead of an approval on another Mac.
-    pub async fn account_google_use_words(
+    pub async fn account_oauth_use_words(
         &self,
         words: Zeroizing<String>,
     ) -> Result<AccountStep, AccountError> {
@@ -418,6 +429,7 @@ impl Backend {
             }
             waiting.claimed = true;
             Ok((
+                waiting.provider,
                 waiting.client.clone(),
                 waiting.challenge.clone(),
                 waiting.secret.clone(),
@@ -426,14 +438,15 @@ impl Backend {
         let Some((ticket, claimed)) = claimed else {
             return Err(AccountError::new("code_expired"));
         };
-        let (client, challenge, secret) = claimed?;
-        let signed = match flows::google_recover(&client, &challenge, &secret, &text).await {
+        let (provider, client, challenge, secret) = claimed?;
+        let signed = match flows::oauth_recover(&client, provider, &challenge, &secret, &text).await
+        {
             Ok(signed) => signed,
             Err(Error::NoAnswer) => {
                 // The service may have taken the words and opened a session whose answer was lost: that one stays on the service, listed among the Macs, and the flow ends here.
                 self.account
                     .session
-                    .take_with(ticket, |flow| matches!(flow, Flow::GoogleWaiting(_)));
+                    .take_with(ticket, |flow| matches!(flow, Flow::OAuthWaiting(_)));
                 return Err(AccountError::new("no_answer"));
             }
             Err(error) => {
@@ -452,8 +465,8 @@ impl Backend {
                     .is_some_and(|(_, gone)| gone);
                 if gone {
                     self.account.emit(
-                        GOOGLE_EVENT,
-                        google_event(&Err(AccountError::new("approval_ended"))),
+                        OAUTH_EVENT,
+                        oauth_event(&Err(AccountError::new("approval_ended"))),
                     );
                     return Err(AccountError::new("approval_ended"));
                 }
@@ -464,7 +477,7 @@ impl Backend {
         if self
             .account
             .session
-            .take_with(ticket, |flow| matches!(flow, Flow::GoogleWaiting(_)))
+            .take_with(ticket, |flow| matches!(flow, Flow::OAuthWaiting(_)))
             .is_none()
         {
             let _ = client.logout(&signed.token).await;
@@ -474,7 +487,8 @@ impl Backend {
             email: String::new(),
             words: Some(text),
             has_password: false,
-            google_connected: true,
+            google_connected: provider == Provider::Google,
+            github_connected: provider == Provider::GitHub,
             sets_password: false,
         };
         let stage = self
@@ -483,20 +497,22 @@ impl Backend {
         Ok(AccountStep::Done { stage })
     }
 
-    /// Connects a Google account to this account, proving the current password, after the browser part.
-    pub async fn account_google_connect(
+    /// Connects an account of `provider` to this account, proving the current password, after the browser part.
+    pub async fn account_oauth_connect(
         &self,
+        provider: Provider,
         password: Zeroizing<String>,
     ) -> Result<AccountState, AccountError> {
         let (account, signed) = self.with_password()?;
         // The ticket comes first, so that leaving while the service is asked is not lost.
         let (ticket, cancel) = self.account.session.begin_browser();
         let client = self.account.client(&account.server).await?;
-        let client_id = Self::google_client_id(&client).await?;
+        let client_id = Self::oauth_client_id(provider, &client).await?;
         if !self.account.session.is_current(ticket) {
             return Err(Declined::Cancelled.into());
         }
         let authorized = authorize(
+            provider,
             client.server(),
             &client_id,
             &self.account.browser,
@@ -507,18 +523,13 @@ impl Backend {
         if !self.account.session.is_current(ticket) {
             return Err(Declined::Cancelled.into());
         }
-        let exchange = GoogleCode {
-            code: &authorized.code,
-            verifier: &authorized.verifier,
-            redirect: &authorized.redirect,
-            nonce: &authorized.nonce,
-            name: &self.account.sent_name(),
-        };
+        let name = self.account.sent_name();
+        let exchange = provider.exchange(&authorized, &name);
         // The password is stretched first, which takes a while, and the owner may leave meanwhile: then nothing is sent.
         let connected = match flows::current_auth_key(&client, &account.email, &password).await {
             Ok(current) if self.account.session.is_current(ticket) => {
                 client
-                    .connect_google(&signed.token, &current, &exchange)
+                    .connect_oauth(&signed.token, &current, &exchange)
                     .await
             }
             Ok(_) => return Err(Declined::Cancelled.into()),
@@ -526,7 +537,7 @@ impl Backend {
         };
         self.account.session.cancel();
         match connected {
-            Ok(()) => self.remember_google(&signed, true).await,
+            Ok(()) => self.remember_connection(provider, &signed, true).await,
             Err(error) => {
                 self.session_check(&account, &signed, &error).await;
                 Err(error.into())
@@ -534,15 +545,16 @@ impl Backend {
         }
     }
 
-    /// Disconnects the Google account, proving the current password.
-    pub async fn account_google_disconnect(
+    /// Disconnects the account of `provider`, proving the current password.
+    pub async fn account_oauth_disconnect(
         &self,
+        provider: Provider,
         password: Zeroizing<String>,
     ) -> Result<AccountState, AccountError> {
         let (account, signed) = self.with_password()?;
         let client = self.account.client(&account.server).await?;
-        match flows::disconnect_google(&client, &signed, &account.email, &password).await {
-            Ok(()) => self.remember_google(&signed, false).await,
+        match flows::disconnect_oauth(&client, provider, &signed, &account.email, &password).await {
+            Ok(()) => self.remember_connection(provider, &signed, false).await,
             Err(error) => {
                 self.session_check(&account, &signed, &error).await;
                 Err(error.into())
@@ -550,9 +562,10 @@ impl Backend {
         }
     }
 
-    /// Keeps whether a Google account is connected, and says the state.
-    async fn remember_google(
+    /// Keeps whether an account of `provider` is connected, and says the state.
+    async fn remember_connection(
         &self,
+        provider: Provider,
         signed: &flows::SignedIn,
         connected: bool,
     ) -> Result<AccountState, AccountError> {
@@ -563,7 +576,10 @@ impl Backend {
                     if let Some(held) = &mut item.account
                         && keep::account_id(held) == Some(signed.account_id)
                     {
-                        held.google_connected = connected;
+                        match provider {
+                            Provider::Google => held.google_connected = connected,
+                            Provider::GitHub => held.github_connected = connected,
+                        }
                     }
                     Ok(())
                 })

@@ -5,6 +5,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rckeep_lib::account::failure::AccountError;
+use rckeep_lib::account::provider::Provider;
 use rckeep_lib::account::state::{AccountState, AccountStep};
 use rckeep_lib::account::wire::ApprovalState;
 use reqwest::Url;
@@ -16,7 +17,7 @@ use zeroize::Zeroizing;
 use super::mac::Mac;
 
 /// The event the Google wait of a Mac says what happened through.
-use rckeep_lib::account::hub::GOOGLE_EVENT;
+use rckeep_lib::account::hub::OAUTH_EVENT;
 
 /// Who Google says the person is: what the stand-in puts into the ID token.
 #[derive(Clone)]
@@ -80,7 +81,7 @@ async fn browser_returns(mac: &Mac, who: &Identity) {
 pub async fn start(mac: &Mac, who: &Identity) -> Result<AccountStep, AccountError> {
     mac.opened.lock().unwrap().clear();
     let (started, _) = tokio::join!(
-        mac.backend.account_google_start(),
+        mac.backend.account_oauth_start(Provider::Google),
         browser_returns(mac, who)
     );
     started
@@ -95,7 +96,7 @@ pub async fn connect(
     mac.opened.lock().unwrap().clear();
     let (connected, _) = tokio::join!(
         mac.backend
-            .account_google_connect(Zeroizing::new(password.to_string())),
+            .account_oauth_connect(Provider::Google, Zeroizing::new(password.to_string())),
         browser_returns(mac, who)
     );
     connected
@@ -112,7 +113,7 @@ fn summary(event: &Value) -> String {
 
 /// Waits until the last thing the Google wait of `mac` said is `expected`, and says what it said if it never is.
 pub async fn tells(mac: &Mac, expected: Value) {
-    let latest = || mac.emitted(GOOGLE_EVENT).last().cloned();
+    let latest = || mac.emitted(OAUTH_EVENT).last().cloned();
     for _ in 0..600 {
         if latest().as_ref() == Some(&expected) {
             return;
@@ -128,7 +129,7 @@ pub async fn tells(mac: &Mac, expected: Value) {
 
 /// How many times the Google wait of `mac` has said `event`.
 pub fn times(mac: &Mac, event: &Value) -> usize {
-    mac.emitted(GOOGLE_EVENT)
+    mac.emitted(OAUTH_EVENT)
         .iter()
         .filter(|said| *said == event)
         .count()

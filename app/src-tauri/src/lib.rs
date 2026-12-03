@@ -12,6 +12,7 @@ pub mod digest;
 pub mod download;
 pub mod engine;
 pub mod keys;
+pub mod legal;
 pub mod library;
 pub mod localfs;
 pub mod names;
@@ -78,6 +79,7 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
         commands::copy_secret,
         commands::start_rename,
         commands::start_convert,
+        commands::open_legal_page,
         account::commands::account_state,
         account::commands::account_set_server,
         account::commands::account_check_password,
@@ -90,10 +92,10 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
         account::commands::account_confirm_words,
         account::commands::account_finish_recovery,
         account::commands::account_cancel,
-        account::commands::account_google_start,
-        account::commands::account_google_use_words,
-        account::commands::account_google_connect,
-        account::commands::account_google_disconnect,
+        account::commands::account_oauth_start,
+        account::commands::account_oauth_use_words,
+        account::commands::account_oauth_connect,
+        account::commands::account_oauth_disconnect,
         account::commands::account_approvals,
         account::commands::account_approve,
         account::commands::account_deny,

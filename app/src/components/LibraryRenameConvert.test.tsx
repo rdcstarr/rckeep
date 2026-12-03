@@ -66,7 +66,7 @@ test("the menu offers only what applies to each kind of archive", async () => {
   expect(await menuOf("notite.txt")).toEqual(["Preview", "Download", "Rename…", "Convert to zip", "Delete"]);
 });
 
-test("Rename turns the name into a field with the name selected, the extension of a file left out", async () => {
+test("Rename turns the name into a field with the name selected, a file's extension fixed outside it", async () => {
   backend();
   await openLibrary();
 
@@ -76,8 +76,33 @@ test("Rename turns the name into a field with the name selected, the extension o
   await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
 
   const fileField = await startRename("notite.txt");
-  expect(fileField.value).toBe("notite.txt");
+  expect(fileField.value).toBe("notite");
   expect([fileField.selectionStart, fileField.selectionEnd]).toEqual([0, "notite".length]);
+  expect(fileField.closest("span")?.parentElement?.textContent).toContain(".txt");
+});
+
+test("a file keeps its extension when renamed", async () => {
+  const calls = backend();
+  await openLibrary();
+  const field = await startRename("poze-2019.zip");
+
+  fireEvent.change(field, { target: { value: "poze-vechi" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+
+  await waitFor(() => expect(sent(calls, "start_rename")).toHaveLength(1));
+  expect(sent(calls, "start_rename")[0].args).toEqual({ name: "poze-2019.zip", newName: "poze-vechi.zip" });
+});
+
+test("pressing the extension beside the field keeps the field and what was typed", async () => {
+  backend();
+  await openLibrary();
+  const field = await startRename("poze-2019.zip");
+  fireEvent.change(field, { target: { value: "poze-vechi" } });
+
+  // A press whose default is prevented does not take focus from the field.
+  expect(fireEvent.mouseDown(screen.getByText(".zip"))).toBe(false);
+  expect(fireEvent.mouseDown(field)).toBe(true);
+  expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("poze-vechi");
 });
 
 test("Return confirms a valid free name and queues the rename", async () => {

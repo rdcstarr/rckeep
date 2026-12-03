@@ -5,11 +5,12 @@ import Screen from "@/components/Screen";
 import { StatusLine } from "@/components/account/StatusLine";
 import { Button } from "@/components/ui/button";
 import { useCountdown } from "@/hooks/useCountdown";
-import type { AccountError } from "@/lib/accountApi";
+import { OAUTH_PROVIDER_NAMES, type AccountError, type OAuthProvider } from "@/lib/accountApi";
 import { accountErrorText } from "@/lib/accountErrors";
 import { formatDuration } from "@/lib/format";
 
 interface Props {
+  provider: OAuthProvider;
   words: string[];
   /** When the request ends, as a `Date.now()` value. */
   deadline: number;
@@ -19,8 +20,8 @@ interface Props {
   onCancel: () => void;
 }
 
-/** Google proved who the owner is: six words to type on a Mac that is already signed in, the time left, and the way to use the 24 words instead. */
-export default function ApprovalWords({ words, deadline, problem, onUseWords, onCancel }: Props) {
+/** The provider proved who the owner is: six words to type on a Mac that is already signed in, the time left, and the way to use the 24 words instead. */
+export default function ApprovalWords({ provider, words, deadline, problem, onUseWords, onCancel }: Props) {
   const { t } = useTranslation();
   const left = useCountdown(deadline);
 
@@ -28,7 +29,7 @@ export default function ApprovalWords({ words, deadline, problem, onUseWords, on
     <Screen
       icon={<MonitorSmartphone />}
       title={t("account.approval.title")}
-      description={t("account.approval.description")}
+      description={t("account.approval.description", { provider: OAUTH_PROVIDER_NAMES[provider] })}
     >
       <FormGroup>
         <ol

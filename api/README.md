@@ -157,11 +157,18 @@ Mail leaves over TLS or not at all. For a relay on the same machine or a private
 
 Optional. Without `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` the server says so and the app hides the button.
 
+## Sign in with GitHub
+
+Optional. Register an OAuth app in GitHub (Settings, Developer settings, OAuth Apps) with the callback
+`http://127.0.0.1/callback`, then set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Without them the server says so
+and the app hides the button. The app asks for the `user:email` scope only, to read the primary verified address, and
+the server revokes the access token as soon as it has read who the person is.
+
 ## Tests and the stand-ins
 
 `compose.test.yaml` is for CI and for developers only. It runs the same image outside production, against a stand-in
-for Google and a mail catcher, behind TLS from a throwaway certificate authority, which is why `compose.yaml`
-refuses to start with any token endpoint but Google's.
+for Google and for GitHub, and a mail catcher, behind TLS from a throwaway certificate authority, which is why `compose.yaml`
+refuses to start with any token endpoint but Google's or any GitHub address but GitHub's.
 
 ## Licence
 

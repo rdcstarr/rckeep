@@ -1,6 +1,6 @@
 [package]
 name = "rckeep"
-version = "0.3.6"
+version = "0.3.7"
 description = "Encrypted cold archive for macOS"
 authors = ["Rckeep"]
 edition = "2024"

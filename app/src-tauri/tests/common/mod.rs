@@ -471,6 +471,7 @@ fn signed_in_item(harness: &S3Harness, bucket: &str, words: Option<&[String]>) -
             words: harness_words().join(" "),
             has_password: false,
             google_connected: false,
+            github_connected: false,
         }),
         storages: vec![storage],
         ..Item::default()

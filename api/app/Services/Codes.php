@@ -37,7 +37,7 @@ class Codes
     public function issueFor(string $purpose, Account $account): string
     {
         $handle = Secret::make();
-        $this->store($purpose, $account->email, $handle, $account, null);
+        $this->store($purpose, $account->email, $handle, $account, []);
 
         return $handle;
     }
@@ -51,11 +51,11 @@ class Codes
      * @param  string  $handle  The handle the answer already gave
      * @param  bool  $allowed  Whether the configuration lets the address register, account or not
      * @param  bool  $mail  Whether the address may register and has mails left, so the code is real and goes out
-     * @param  string|null  $googleSub  The identity a pending Google registration is for
+     * @param  array<string, string>  $identity  The identity a pending registration with a provider is for, by its column; none for a plain one
      */
-    public function issueRegistration(string $email, string $handle, bool $allowed, bool $mail, ?string $googleSub = null): void
+    public function issueRegistration(string $email, string $handle, bool $allowed, bool $mail, array $identity = []): void
     {
-        $this->store('register', $email, $handle, null, $googleSub, mailNow: true, send: $this->throttle->registrationMail($allowed) && $mail);
+        $this->store('register', $email, $handle, null, $identity, mailNow: true, send: $this->throttle->registrationMail($allowed) && $mail);
     }
 
     /**
@@ -125,19 +125,18 @@ class Codes
      * @param  string  $email  The address
      * @param  string  $handle  The handle the code belongs to
      * @param  Account|null  $account  Whose code it is, for sign-in and recovery
-     * @param  string|null  $googleSub  The identity a pending Google registration is for
+     * @param  array<string, string>  $identity  The identity a pending registration with a provider is for, by its column
      * @param  bool  $mailNow  Whether to send now because the caller is already deferred
      * @param  bool  $send  Whether the code goes out; one that does not is nothing anybody could type
      */
-    private function store(string $purpose, string $email, string $handle, ?Account $account, ?string $googleSub, bool $mailNow = false, bool $send = true): void
+    private function store(string $purpose, string $email, string $handle, ?Account $account, array $identity, bool $mailNow = false, bool $send = true): void
     {
         $digits = $this->digits();
-        $code = new Code([
+        $code = new Code($identity + [
             'purpose' => $purpose,
             'email' => $email,
             'account_id' => $account?->id,
             'handle_hash' => Secret::hash('handle', $handle),
-            'google_sub' => $googleSub,
             'expires_at' => now()->addSeconds((int) config('rckeep.code.ttl')),
         ]);
         // Digits nobody was sent could still be guessed, and these rows are not limited by the mails.
@@ -166,7 +165,7 @@ class Codes
 
     /**
      * Hashes a code under the pepper, bound to everything that says what it is for: purpose, address, account, handle,
-     * identity and expiry, so a row moved, re-timed or re-handled in the database opens nothing.
+     * identities and expiry, so a row moved, re-timed or re-handled in the database opens nothing.
      *
      * @param  Code  $code  The code row, with its fields set
      * @param  Account|null  $account  The account it is for, as it stands; null for a registration
@@ -175,6 +174,13 @@ class Codes
      */
     private function hash(Code $code, ?Account $account, string $digits): string
     {
-        return $this->server->macOf('code', [$code->purpose, $account?->binding(), $code->handle_hash, $code->google_sub, $code->email, $code->expires_at->getTimestamp(), $digits]);
+        $fields = [$code->purpose, $account?->binding(), $code->handle_hash, $code->google_sub, $code->email, $code->expires_at->getTimestamp(), $digits];
+
+        // Added only when set, so a code for a Google identity is hashed as it always was.
+        if ($code->github_id !== null) {
+            $fields[] = $code->github_id;
+        }
+
+        return $this->server->macOf('code', $fields);
     }
 }
