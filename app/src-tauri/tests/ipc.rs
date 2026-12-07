@@ -699,8 +699,6 @@ async fn the_update_lock_commands_answer_and_block_transfers_over_ipc() {
     );
 }
 
-/// Off macOS the app has no pasteboard of its own, so the command says so and the screen copies as usual.
-#[cfg(not(target_os = "macos"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_transfer_list_commands_answer_with_the_stamped_list_and_announce_a_clear() {
     let ipc = Ipc::new(&mock_secrets());
@@ -756,6 +754,8 @@ async fn the_transfer_list_commands_answer_with_the_stamped_list_and_announce_a_
     assert_eq!(left.as_array().unwrap().len(), 1);
 }
 
+/// Off macOS the app has no pasteboard of its own, so the command says so and the screen copies as usual.
+#[cfg(not(target_os = "macos"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn copying_a_secret_says_there_is_no_pasteboard_off_macos() {
     let ipc = Ipc::new(&mock_secrets());
