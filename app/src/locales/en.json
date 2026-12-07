@@ -198,6 +198,49 @@
       "cancelled": "Cancelled"
     }
   },
+  "panel": {
+    "closing": {
+      "title": "Rckeep is closing",
+      "cleaning": "Removing what the stopped transfers stored. Rckeep closes by itself.",
+      "finishingRename": "Finishing a rename safely. Don't shut down the Mac until Rckeep closes."
+    },
+    "review": "Review…",
+    "failed": {
+      "upload": "An upload failed",
+      "download": "A download failed",
+      "transfer": "A transfer failed",
+      "many_one": "{{count}} transfer failed",
+      "many_other": "{{count}} transfers failed",
+      "untouched": "The original on this Mac is untouched."
+    },
+    "unreachable": {
+      "title": "The storage cannot be reached",
+      "description": "Check the internet connection."
+    },
+    "verifying": {
+      "title": "Verifying the stored copy",
+      "description": "Not finished until this check ends."
+    },
+    "more": {
+      "waiting_one": "{{count}} more waiting",
+      "waiting_other": "{{count}} more waiting",
+      "inProgress_one": "{{count}} more in progress",
+      "inProgress_other": "{{count}} more in progress"
+    },
+    "finishedMore_one": "and {{count}} more",
+    "finishedMore_other": "and {{count}} more",
+    "noArchives": {
+      "title": "No archives yet",
+      "description": "Open Rckeep and drag a file or folder in."
+    },
+    "idle": "Nothing running",
+    "summary": {
+      "loading": "Reading the archive…",
+      "newest": "Newest: {{name}},",
+      "newestDate": " {{date}}"
+    },
+    "open": "Open Rckeep"
+  },
   "browse": {
     "loading": "Loading the contents…",
     "empty": {

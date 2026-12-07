@@ -198,6 +198,53 @@
       "cancelled": "Anulat"
     }
   },
+  "panel": {
+    "closing": {
+      "title": "Rckeep se închide",
+      "cleaning": "Se șterge ce au lăsat transferurile oprite. Rckeep se închide singur.",
+      "finishingRename": "Se termină o redenumire, în siguranță. Nu opri Mac-ul până nu se închide Rckeep."
+    },
+    "review": "Verifică…",
+    "failed": {
+      "upload": "O încărcare a eșuat",
+      "download": "O descărcare a eșuat",
+      "transfer": "Un transfer a eșuat",
+      "many_one": "{{count}} transfer a eșuat",
+      "many_few": "{{count}} transferuri au eșuat",
+      "many_other": "{{count}} de transferuri au eșuat",
+      "untouched": "Originalul de pe acest Mac nu a fost atins."
+    },
+    "unreachable": {
+      "title": "Nu mă pot conecta la stocare",
+      "description": "Verifică conexiunea la internet."
+    },
+    "verifying": {
+      "title": "Se verifică copia stocată",
+      "description": "Nu e gata până se termină această verificare."
+    },
+    "more": {
+      "waiting_one": "Încă {{count}} în așteptare",
+      "waiting_few": "Încă {{count}} în așteptare",
+      "waiting_other": "Încă {{count}} în așteptare",
+      "inProgress_one": "Încă {{count}} în desfășurare",
+      "inProgress_few": "Încă {{count}} în desfășurare",
+      "inProgress_other": "Încă {{count}} în desfășurare"
+    },
+    "finishedMore_one": "și încă {{count}}",
+    "finishedMore_few": "și încă {{count}}",
+    "finishedMore_other": "și încă {{count}}",
+    "noArchives": {
+      "title": "Nicio arhivă încă",
+      "description": "Deschide Rckeep și trage înăuntru un fișier sau un folder."
+    },
+    "idle": "Nu rulează nimic",
+    "summary": {
+      "loading": "Se citește arhiva…",
+      "newest": "Cea mai nouă: {{name}},",
+      "newestDate": " {{date}}"
+    },
+    "open": "Deschide Rckeep"
+  },
   "browse": {
     "loading": "Se încarcă conținutul…",
     "empty": {

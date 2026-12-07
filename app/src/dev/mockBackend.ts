@@ -11,7 +11,9 @@ import {
   NO_SPACE,
   PLAIN_HTTP,
   TRANSFER_EVENT,
+  TRANSFERS_CLEARED_EVENT,
   UNREACHABLE,
+  isFinished,
   type Archive,
   type ContentEntry,
   type PreviewKind,
@@ -77,6 +79,38 @@ function kindOfFile(name: string): PreviewKind {
   return "other";
 }
 
+/** The states `?panel=` puts the menu bar panel in; no value is a quiet day. */
+type PanelState = "running" | "verifying" | "failed" | "approval" | "unreachable" | "empty" | "quitting" | "renaming" | "longname" | "finished";
+
+/** A transfer of the panel's fake list, with the plain values the panel states share. */
+function fake(overrides: Partial<TransferProgress> & Pick<TransferProgress, "id" | "name">): Omit<TransferProgress, "seq" | "finishedAt"> {
+  return { kind: "upload", step: "uploading", bytes: 1_200_000_000, totalBytes: 4_800_000_000, etaSeconds: 3360, error: null, savedTo: null, ...overrides };
+}
+
+/** The transfers the panel already holds when it opens in each state, as the backend would answer `transfers`. */
+const PANEL_TRANSFERS: Record<PanelState, Array<ReturnType<typeof fake>>> = {
+  running: [
+    fake({ id: "u1", name: "proiecte-vechi-2019" }),
+    fake({ id: "u2", name: "poze-vacanta-grecia-2023.zip", step: "queued", bytes: 0, totalBytes: 0, etaSeconds: null }),
+    fake({ id: "u3", name: "facturi-2022", step: "queued", bytes: 0, totalBytes: 0, etaSeconds: null }),
+  ],
+  verifying: [fake({ id: "u1", name: "proiecte-vechi-2019", step: "verifying", bytes: 0, etaSeconds: null })],
+  failed: [
+    fake({ id: "u1", name: "facturi-2022", step: "failed", etaSeconds: null, error: "Storage answered 503 while sending part 12." }),
+    fake({ id: "d1", kind: "download", name: "backup-telefon.tar", step: "done", bytes: 58_000_000, totalBytes: 58_000_000, etaSeconds: null, savedTo: "/Users/me/Downloads/backup-telefon.tar" }),
+  ],
+  approval: [fake({ id: "u1", name: "proiecte-vechi-2019" })],
+  unreachable: [],
+  empty: [],
+  quitting: [],
+  renaming: [],
+  longname: [fake({ id: "u1", name: ARCHIVES[2].name }), fake({ id: "d1", kind: "download", name: "export-baza-date-cu-un-nume-foarte-lung-care-nu-incape-pe-un-singur-rand.zip", step: "done", etaSeconds: null })],
+  finished: [
+    fake({ id: "u1", name: "proiecte-vechi-2019", step: "done", bytes: 4_800_000_000, etaSeconds: null }),
+    fake({ id: "d1", kind: "download", name: "backup-telefon.tar", step: "done", bytes: 58_000_000, totalBytes: 58_000_000, etaSeconds: null, savedTo: "/Users/me/Downloads/backup-telefon.tar" }),
+  ],
+};
+
 /** Reads a URL parameter of the preview page. */
 function param(name: string): string | null {
   return new URLSearchParams(window.location.search).get(name);
@@ -90,6 +124,39 @@ function slug(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+/** The fake transfers of this page load, by id in order of first appearance, as the backend's list holds them. */
+const TRANSFER_LIST = new Map<string, TransferProgress>();
+
+/** The `seq` stamped on the last progress, which rises with every one. */
+let lastSeq = 0;
+
+/** How many finished transfers the fake list keeps, as the backend does. */
+const KEPT_FINISHED = 20;
+
+/** Stamps a progress with the next `seq` and, once it ends, its `finishedAt`, and files it in the list. */
+function file(progress: Omit<TransferProgress, "seq" | "finishedAt">): TransferProgress {
+  const stamped: TransferProgress = {
+    ...progress,
+    seq: ++lastSeq,
+    finishedAt: isFinished(progress.step) ? (TRANSFER_LIST.get(progress.id)?.finishedAt ?? Math.floor(Date.now() / 1000)) : null,
+  };
+  TRANSFER_LIST.set(stamped.id, stamped);
+  const finished = [...TRANSFER_LIST.values()].filter((transfer) => isFinished(transfer.step));
+  for (const old of finished.slice(0, Math.max(0, finished.length - KEPT_FINISHED))) TRANSFER_LIST.delete(old.id);
+  return stamped;
+}
+
+/** Files a progress in the list and emits it. */
+function publish(progress: Omit<TransferProgress, "seq" | "finishedAt">) {
+  void emit(TRANSFER_EVENT, file(progress));
+}
+
+/** Removes the finished fake transfers and emits the clear with the highest `seq` stamped so far. */
+function clearFinishedTransfers() {
+  for (const transfer of [...TRANSFER_LIST.values()]) if (isFinished(transfer.step)) TRANSFER_LIST.delete(transfer.id);
+  void emit(TRANSFERS_CLEARED_EVENT, { seq: lastSeq });
 }
 
 /** Replays a fake upload, download or unzip through the transfer event, ending in `last`. */
@@ -106,7 +173,7 @@ function simulate(kind: TransferProgress["kind"], name: string, last: "done" | "
           : [kind === "unzip" ? "unpacking" : "downloading"];
   const ticksPerPhase = 6;
   const send = (step: TransferProgress["step"], bytes: number) =>
-    void emit(TRANSFER_EVENT, {
+    publish({
       id,
       kind,
       name,
@@ -116,7 +183,7 @@ function simulate(kind: TransferProgress["kind"], name: string, last: "done" | "
       etaSeconds: step === "done" || step === "failed" || step === "queued" ? null : Math.round(((total - bytes) / total) * 5000),
       error: step === "failed" ? "Storage answered 503 while sending part 12." : null,
       savedTo: step === "done" && kind !== "upload" ? `/Users/me/Downloads/${name}` : null,
-    } satisfies TransferProgress);
+    });
 
   send(kind === "upload" || kind === "convert" ? "queued" : phases[0], 0);
   let tick = 0;
@@ -174,7 +241,12 @@ export function installMockBackend() {
   const scenario = (param("scenario") ?? "ready") as Scenario;
   const language = param("lang") ?? "en-US";
   const stage: Stage = scenario === "connect" || scenario === "create" || scenario === "join" ? scenario : "ready";
-  const account = createMockAccount(new URLSearchParams(window.location.search), scenario);
+  const panel = param("panel") as PanelState | null;
+  const search = new URLSearchParams(window.location.search);
+  // A waiting Mac is the account's own fake request.
+  if (panel === "approval") search.set("account", [search.get("account"), "approval"].filter(Boolean).join(","));
+  const account = createMockAccount(search, scenario);
+  for (const progress of (panel && PANEL_TRANSFERS[panel]) || []) file(progress);
   const taken = ARCHIVES.map((archive) => archive.name);
 
   if (param("platform") === "macos") {
@@ -238,8 +310,8 @@ export function installMockBackend() {
         case "join_former_words":
           return { ok: false, reason: "mismatch" };
         case "list_archives":
-          if (scenario === "unreachable") throw UNREACHABLE;
-          return scenario === "empty" ? [] : ARCHIVES;
+          if (scenario === "unreachable" || panel === "unreachable") throw UNREACHABLE;
+          return scenario === "empty" || panel === "empty" ? [] : ARCHIVES;
         case "delete_archive":
           return null;
         case "inspect_drop":
@@ -280,6 +352,17 @@ export function installMockBackend() {
           return simulate("convert", String(args.name));
         }
         case "cancel_transfer":
+          return null;
+        case "transfers":
+          return [...TRANSFER_LIST.values()];
+        case "clear_finished_transfers":
+          clearFinishedTransfers();
+          return null;
+        case "quitting":
+          return panel === "quitting" ? "cleaning" : panel === "renaming" ? "finishingRename" : null;
+        // There is no panel or second window in the browser to hide or show.
+        case "hide_panel":
+        case "open_main_window":
           return null;
         case "list_contents":
           if (scenario === "unreachable") throw UNREACHABLE;
@@ -323,7 +406,8 @@ export function installMockBackend() {
     },
     { shouldMockEvents: true },
   );
-  mockWindows("main");
+  // `?window=panel` plays the menu bar panel's window; main.tsx reads the label from here as it would from Tauri.
+  mockWindows(param("window") === "panel" ? "panel" : "main");
   installMockUpdater();
   // The preview protocol has no browser equivalent: point each preview at a tiny sample of the kind of file its id was prepared for.
   const samples: Record<string, string> = { png: pngUrl, pdf: pdfUrl, txt: txtUrl };

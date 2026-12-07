@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Emitter as _, Runtime, State};
 use zeroize::Zeroizing;
 
 use crate::backend::{Backend, SaveFailure};
@@ -15,6 +15,8 @@ use crate::contents::ContentEntry;
 use crate::legal::LegalPage;
 use crate::library::{Archive, DropItem, NameCheck};
 use crate::preview::PreviewResult;
+use crate::transfers::{TRANSFER_CLEARED_EVENT, TransferProgress};
+use crate::tray::{self, Quitting};
 use crate::upload::UploadRequest;
 use crate::vault::{JoinResult, Stage};
 
@@ -257,4 +259,35 @@ pub async fn start_convert(backend: State<'_, Backend>, name: String) -> Result<
 #[tauri::command]
 pub async fn open_legal_page(backend: State<'_, Backend>, page: LegalPage) -> Result<(), String> {
     backend.open_legal_page(page)
+}
+
+/// Hides the menu bar panel.
+#[tauri::command]
+pub fn hide_panel<R: Runtime>(app: AppHandle<R>) {
+    tray::hide_panel(&app);
+}
+
+/// Shows the main window in front, which closes the menu bar panel.
+#[tauri::command]
+pub fn open_main_window<R: Runtime>(app: AppHandle<R>) {
+    tray::show_main(&app);
+}
+
+/// The last progress of every transfer of this launch, in the order each first appeared.
+#[tauri::command]
+pub fn transfers(backend: State<'_, Backend>) -> Vec<TransferProgress> {
+    backend.transfer_list.snapshot()
+}
+
+/// Removes the finished transfers from the list and tells every window with `transfer://cleared`, carrying the highest `seq` stamped so far.
+#[tauri::command]
+pub fn clear_finished_transfers<R: Runtime>(app: AppHandle<R>, backend: State<'_, Backend>) {
+    let seq = backend.transfer_list.clear_finished();
+    let _ = app.emit(TRANSFER_CLEARED_EVENT, serde_json::json!({ "seq": seq }));
+}
+
+/// What Rckeep is waiting for after Quit was confirmed, or `None` while it is not quitting.
+#[tauri::command]
+pub fn quitting() -> Option<Quitting> {
+    tray::quitting()
 }

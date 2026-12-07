@@ -45,6 +45,7 @@
   --radius-xl: calc(var(--radius) * 1.4);
 
   --shadow-pop: var(--elevation-pop);
+  --shadow-edge: var(--elevation-edge);
 }
 
 /* Apple system colours. */
@@ -85,6 +86,7 @@
   --control-active: rgb(0 0 0 / 0.16);
   --radius: 0.375rem;
   --elevation-pop: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 8px 28px rgb(0 0 0 / 0.18);
+  --elevation-edge: 0 0 0 0.5px rgb(0 0 0 / 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -119,6 +121,7 @@
     --control-hover: rgb(255 255 255 / 0.14);
     --control-active: rgb(255 255 255 / 0.2);
     --elevation-pop: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 8px 28px rgb(0 0 0 / 0.5);
+    --elevation-edge: 0 0 0 0.5px rgb(255 255 255 / 0.14);
   }
 }
 
@@ -137,6 +140,11 @@
   body {
     @apply cursor-default bg-background text-sm text-foreground select-none;
     caret-color: var(--primary);
+  }
+
+  /* The menu bar panel's window is transparent around its rounded surface. */
+  body.panel {
+    background: transparent;
   }
 
   input,

@@ -127,10 +127,23 @@ export interface TransferProgress {
   etaSeconds: number | null;
   error: string | null; // set when step is "failed"
   savedTo: string | null; // set when a download or unzip is done
+  /** Rises with every progress event of any transfer, so of two copies of one transfer the higher is the newer. */
+  seq: number;
+  /** Unix seconds at which the step became done, failed or cancelled; null while it runs. */
+  finishedAt: number | null;
 }
 
 /** The event every transfer's progress is emitted on. */
 export const TRANSFER_EVENT = "transfer://progress";
+
+/** The event emitted when the finished transfers were cleared; its payload carries the highest `seq` stamped so far. */
+export const TRANSFERS_CLEARED_EVENT = "transfer://cleared";
+
+/** What the app is doing once Quit was confirmed: cleaning up, or waiting for a rename to finish. */
+export type Quitting = "cleaning" | "finishingRename";
+
+/** The event emitted when Quit was confirmed; its payload is a `Quitting`. */
+export const QUITTING_EVENT = "app://quitting";
 
 /** Error code a command rejects with when the storage cannot be reached. */
 export const UNREACHABLE = "unreachable";
@@ -173,6 +186,16 @@ export const api = {
   startConvert: (name: string) => invoke<string>("start_convert", { name }),
   /** Cancels a queued or running transfer. */
   cancelTransfer: (id: string) => invoke<void>("cancel_transfer", { id }),
+  /** Reads every transfer of this launch that was not cleared, in order of first appearance. */
+  transfers: () => invoke<TransferProgress[]>("transfers"),
+  /** Removes the finished transfers from the backend's list and tells every window with `TRANSFERS_CLEARED_EVENT`. */
+  clearFinishedTransfers: () => invoke<null>("clear_finished_transfers"),
+  /** Reads whether Quit was confirmed and what the app is doing about it; null while it is not quitting. */
+  quitting: () => invoke<Quitting | null>("quitting"),
+  /** Hides the menu bar panel. */
+  hidePanel: () => invoke<null>("hide_panel"),
+  /** Shows and focuses the main window. */
+  openMainWindow: () => invoke<null>("open_main_window"),
   /** Opens the Terms of Use or the Privacy Policy of rckeep.com in the browser; it works before sign-in. */
   openLegalPage: (page: LegalPage) => invoke<void>("open_legal_page", { page }),
 };
@@ -251,4 +274,14 @@ export const updateLockApi = {
 /** Subscribes to transfer progress; resolves to the function that unsubscribes. */
 export function onTransferProgress(handler: (progress: TransferProgress) => void): Promise<UnlistenFn> {
   return listen<TransferProgress>(TRANSFER_EVENT, (event) => handler(event.payload));
+}
+
+/** Subscribes to the clearing of finished transfers; resolves to the function that unsubscribes. */
+export function onTransfersCleared(handler: (cleared: { seq: number }) => void): Promise<UnlistenFn> {
+  return listen<{ seq: number }>(TRANSFERS_CLEARED_EVENT, (event) => handler(event.payload));
+}
+
+/** Subscribes to Quit being confirmed; resolves to the function that unsubscribes. */
+export function onQuitting(handler: (quitting: Quitting) => void): Promise<UnlistenFn> {
+  return listen<Quitting>(QUITTING_EVENT, (event) => handler(event.payload));
 }

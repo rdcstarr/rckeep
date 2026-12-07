@@ -1,6 +1,6 @@
 [package]
 name = "rckeep"
-version = "0.3.7"
+version = "0.3.8"
 description = "Encrypted cold archive for macOS"
 authors = ["Rckeep"]
 edition = "2024"
@@ -24,7 +24,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-os = "2"
 serde = { version = "1", features = ["derive"] }

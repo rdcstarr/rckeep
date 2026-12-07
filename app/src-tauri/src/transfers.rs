@@ -33,6 +33,9 @@ pub enum Lock {
 /// The event every transfer's progress is emitted on.
 pub const TRANSFER_EVENT: &str = "transfer://progress";
 
+/// The event emitted when the finished transfers are cleared from the list.
+pub const TRANSFER_CLEARED_EVENT: &str = "transfer://cleared";
+
 /// The shortest time between two progress events of the same local operation (zipping, unpacking).
 const EMIT_EVERY: Duration = Duration::from_millis(200);
 
@@ -81,6 +84,13 @@ pub enum Step {
     Cancelled,
 }
 
+impl Step {
+    /// Whether the transfer has ended, however it did.
+    pub fn is_finished(self) -> bool {
+        matches!(self, Step::Done | Step::Failed | Step::Cancelled)
+    }
+}
+
 /// Progress of one transfer, in the shape the frontend reads.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,6 +113,10 @@ pub struct TransferProgress {
     pub error: Option<String>,
     /// Where a download or unpack put its result, set when it is done.
     pub saved_to: Option<String>,
+    /// Which progress of this launch it is, rising with every one; stamped by the `TransferList`.
+    pub seq: u64,
+    /// When it ended, in seconds since the Unix epoch; stamped by the `TransferList`.
+    pub finished_at: Option<u64>,
 }
 
 /// Emits the progress of one transfer and remembers its last byte counters for the closing event.
@@ -189,6 +203,8 @@ impl Reporter {
             eta_seconds,
             error,
             saved_to,
+            seq: 0,
+            finished_at: None,
         });
     }
 }

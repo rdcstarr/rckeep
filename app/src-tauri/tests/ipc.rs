@@ -27,7 +27,9 @@ use rckeep_lib::awake::Awake;
 use rckeep_lib::clipboard::SecretClipboard;
 use rckeep_lib::keys::RecoveryPhrase;
 use rckeep_lib::secrets::Secrets;
-use rckeep_lib::transfers::TRANSFER_EVENT;
+use rckeep_lib::transfers::{
+    Step, TRANSFER_CLEARED_EVENT, TRANSFER_EVENT, TransferKind, TransferProgress,
+};
 use rckeep_lib::{new_backend, with_commands};
 use serde_json::{Value, json};
 use tauri::test::{INVOKE_KEY, MockRuntime, mock_builder, mock_context, noop_assets};
@@ -345,10 +347,12 @@ async fn every_command_answers_in_the_shape_api_ts_expects() {
                 "bytes",
                 "error",
                 "etaSeconds",
+                "finishedAt",
                 "id",
                 "kind",
                 "name",
                 "savedTo",
+                "seq",
                 "step",
                 "totalBytes"
             ]
@@ -697,6 +701,61 @@ async fn the_update_lock_commands_answer_and_block_transfers_over_ipc() {
 
 /// Off macOS the app has no pasteboard of its own, so the command says so and the screen copies as usual.
 #[cfg(not(target_os = "macos"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_transfer_list_commands_answer_with_the_stamped_list_and_announce_a_clear() {
+    let ipc = Ipc::new(&mock_secrets());
+    let cleared: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let sink = cleared.clone();
+    ipc._app.listen(TRANSFER_CLEARED_EVENT, move |event| {
+        sink.lock()
+            .unwrap()
+            .push(serde_json::from_str(event.payload()).unwrap());
+    });
+    assert_eq!(ipc.call("transfers", json!({})).await.unwrap(), json!([]));
+    assert_eq!(ipc.call("quitting", json!({})).await.unwrap(), Value::Null);
+
+    let list = ipc
+        ._app
+        .state::<rckeep_lib::backend::Backend>()
+        .transfer_list
+        .clone();
+    for (id, step) in [("a", Step::Uploading), ("b", Step::Done)] {
+        list.observe(&mut TransferProgress {
+            id: id.into(),
+            kind: TransferKind::Upload,
+            name: "x".into(),
+            step,
+            bytes: 1,
+            total_bytes: 2,
+            eta_seconds: None,
+            error: None,
+            saved_to: None,
+            seq: 0,
+            finished_at: None,
+        });
+    }
+    let listed = ipc.call("transfers", json!({})).await.unwrap();
+    let listed = listed.as_array().unwrap();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(
+        (listed[0]["seq"].clone(), listed[0]["finishedAt"].clone()),
+        (json!(1), Value::Null)
+    );
+    assert_eq!(listed[1]["seq"], json!(2));
+    assert!(listed[1]["finishedAt"].is_u64());
+
+    assert_eq!(
+        ipc.call("clear_finished_transfers", json!({}))
+            .await
+            .unwrap(),
+        Value::Null
+    );
+    assert_eq!(*cleared.lock().unwrap(), [json!({ "seq": 2 })]);
+    let left = ipc.call("transfers", json!({})).await.unwrap();
+    assert_eq!(left[0]["id"], json!("a"));
+    assert_eq!(left.as_array().unwrap().len(), 1);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn copying_a_secret_says_there_is_no_pasteboard_off_macos() {
     let ipc = Ipc::new(&mock_secrets());

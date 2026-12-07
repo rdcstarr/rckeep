@@ -16,6 +16,8 @@ function transfer(overrides: Partial<TransferProgress>): TransferProgress {
     etaSeconds: null,
     error: null,
     savedTo: null,
+    seq: 1,
+    finishedAt: null,
     ...overrides,
   };
 }

@@ -772,10 +772,12 @@ async fn progress_events_have_the_shape_the_frontend_reads() {
             "bytes",
             "error",
             "etaSeconds",
+            "finishedAt",
             "id",
             "kind",
             "name",
             "savedTo",
+            "seq",
             "step",
             "totalBytes"
         ]

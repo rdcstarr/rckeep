@@ -1,24 +1,39 @@
-//! The menu bar presence: the template icon, its menu, hiding instead of closing, the percent title and the quit question.
+//! The menu bar presence: the template icon, its menu, the panel under it, hiding instead of closing, the quit question and what quitting waits for.
 
-use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Runtime, Window, WindowEvent};
+use tauri::{
+    AppHandle, Emitter as _, Manager, PhysicalPosition, PhysicalSize, Position, Rect, Runtime,
+    Size, Window, WindowEvent,
+};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::backend::Backend;
-use crate::transfers::{Step, TransferProgress};
+use crate::vault::Stage;
 
 /// The id of the tray icon, for finding it again to set its title.
 pub const TRAY_ID: &str = "main";
 
 /// The id of the window the tray opens.
-const MAIN_WINDOW: &str = "main";
+pub const MAIN_WINDOW: &str = "main";
+
+/// The id of the window that previews the transfers under the icon.
+const PANEL_WINDOW: &str = "panel";
+
+/// How far below the icon the panel's top sits, in points.
+const PANEL_GAP: f64 = 4.0;
+
+/// How long after the panel hid because it lost focus a click on the icon is still the one that took the focus away.
+const BLUR_GRACE: Duration = Duration::from_millis(300);
+
+/// The event announcing what quitting waits for.
+pub const QUITTING_EVENT: &str = "app://quitting";
 
 /// The id of the menu entry that opens the window.
 const OPEN: &str = "open";
@@ -35,6 +50,12 @@ const STORE_CLEANUP_PATIENCE: Duration = Duration::from_secs(300);
 
 /// Whether the quit question is on screen.
 static ASKING: AtomicBool = AtomicBool::new(false);
+
+/// What quitting waits for, once the owner confirmed it.
+static QUITTING: Mutex<Option<Quitting>> = Mutex::new(None);
+
+/// When the panel last hid because it lost focus.
+static PANEL_BLURRED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// The monochrome glyph, 36 px for the menu bar's @2x scale; macOS recolours it as a template.
 const ICON: &[u8] = include_bytes!("../icons/tray@2x.png");
@@ -115,6 +136,94 @@ pub fn quit_decision(active: usize) -> QuitDecision {
     }
 }
 
+/// What a left click on the icon opens.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LeftClick {
+    /// The main window, which Rckeep needs the owner in before there is anything to preview.
+    Window,
+    /// The panel under the icon.
+    Panel,
+}
+
+/// Decides what a left click opens, given whether Rckeep is ready to use.
+pub fn left_click(ready: bool) -> LeftClick {
+    if ready {
+        LeftClick::Panel
+    } else {
+        LeftClick::Window
+    }
+}
+
+/// Whether a click at `clicked_at` is the one that took the focus from the panel, which hid it at `blurred_at`.
+pub fn is_click_after_blur(blurred_at: Option<Instant>, clicked_at: Instant) -> bool {
+    blurred_at.is_some_and(|at| clicked_at.saturating_duration_since(at) < BLUR_GRACE)
+}
+
+/// Where the panel's top left goes: its centre under the icon's centre and its top `PANEL_GAP` points below the icon,
+/// kept inside `monitor`; `scale` is the monitor's, which turns points into the pixels `icon` and `monitor` are in.
+pub fn panel_origin(
+    icon: &Rect,
+    panel: PhysicalSize<u32>,
+    monitor: &Rect,
+    scale: f64,
+) -> PhysicalPosition<i32> {
+    let icon_at: PhysicalPosition<f64> = icon.position.to_physical(scale);
+    let icon_size: PhysicalSize<f64> = icon.size.to_physical(scale);
+    let monitor_at: PhysicalPosition<f64> = monitor.position.to_physical(scale);
+    let monitor_size: PhysicalSize<f64> = monitor.size.to_physical(scale);
+    let (width, height) = (f64::from(panel.width), f64::from(panel.height));
+    let x = icon_at.x + icon_size.width / 2.0 - width / 2.0;
+    let y = icon_at.y + icon_size.height + PANEL_GAP * scale;
+    // `min` then `max`, not `clamp`: a panel larger than the monitor must not panic.
+    let x = x
+        .min(monitor_at.x + monitor_size.width - width)
+        .max(monitor_at.x);
+    let y = y
+        .min(monitor_at.y + monitor_size.height - height)
+        .max(monitor_at.y);
+    PhysicalPosition::new(x.round() as i32, y.round() as i32)
+}
+
+/// What Rckeep waits for once Quit is confirmed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Quitting {
+    /// Stopped transfers are removing what they stored.
+    Cleaning,
+    /// A rename is being finished safely, and the Mac must not be shut down meanwhile.
+    FinishingRename,
+}
+
+/// Decides what quitting waits for, given whether a rename is among the transfers being stopped.
+pub fn quitting_state(rename_among_stopped: bool) -> Quitting {
+    if rename_among_stopped {
+        Quitting::FinishingRename
+    } else {
+        Quitting::Cleaning
+    }
+}
+
+/// What Rckeep is waiting for, or `None` while it is not quitting.
+pub fn quitting() -> Option<Quitting> {
+    *QUITTING.lock().expect("never held across a panic")
+}
+
+/// Records what quitting waits for and announces it on `app://quitting`.
+pub fn set_quitting<R: Runtime>(app: &AppHandle<R>, state: Quitting) {
+    *QUITTING.lock().expect("never held across a panic") = Some(state);
+    let _ = app.emit(QUITTING_EVENT, state);
+}
+
+/// Claims the quit question; false while one is open or Quit was confirmed, so a second request is refused.
+pub fn begin_asking() -> bool {
+    !ASKING.swap(true, Ordering::SeqCst)
+}
+
+/// Gives the quit question back when the owner keeps the app open.
+pub fn stop_asking() {
+    ASKING.store(false, Ordering::SeqCst);
+}
+
 /// Builds the tray menu: open the window, quit.
 pub fn menu<R: Runtime>(app: &AppHandle<R>, texts: &Texts) -> tauri::Result<Menu<R>> {
     Menu::with_items(
@@ -126,7 +235,7 @@ pub fn menu<R: Runtime>(app: &AppHandle<R>, texts: &Texts) -> tauri::Result<Menu
     )
 }
 
-/// Adds the menu bar icon: left click opens the window, right click shows the menu.
+/// Adds the menu bar icon: left click opens the panel, or the window before Rckeep is ready, and right click shows the menu.
 pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(Image::from_bytes(ICON)?)
@@ -143,17 +252,86 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
+                rect,
                 ..
             } = event
             {
-                show_main(tray.app_handle());
+                on_left_click(tray.app_handle(), rect);
             }
         })
         .build(app)
 }
 
-/// Shows the main window in front, visible, not minimised and focused, with the app back in the Dock.
+/// Opens what a left click on the icon at `icon` opens: the panel once Rckeep is ready, the window before.
+fn on_left_click<R: Runtime>(app: &AppHandle<R>, icon: Rect) {
+    // Taken before the stage is read, which waits on the Keychain: the click is measured, not the answer.
+    let clicked_at = Instant::now();
+    let blurred_at = *PANEL_BLURRED_AT.lock().expect("never held across a panic");
+    if is_click_after_blur(blurred_at, clicked_at) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let ready = matches!(app.state::<Backend>().stage().await, Ok(Stage::Ready));
+        match left_click(ready) {
+            LeftClick::Window => show_main(&app),
+            LeftClick::Panel => toggle_panel(&app, &icon),
+        }
+    });
+}
+
+/// Hides the panel if it is open, otherwise places it under the icon at `icon` and shows it focused.
+///
+/// The activation policy is left alone, so the panel never brings the Dock icon.
+fn toggle_panel<R: Runtime>(app: &AppHandle<R>, icon: &Rect) {
+    let Some(panel) = app.get_webview_window(PANEL_WINDOW) else {
+        return;
+    };
+    if panel.is_visible().unwrap_or(false) {
+        let _ = panel.hide();
+        return;
+    }
+    // The click carries the icon in physical pixels, which ignore the scale.
+    let at: PhysicalPosition<f64> = icon.position.to_physical(1.0);
+    let size: PhysicalSize<f64> = icon.size.to_physical(1.0);
+    let monitor = app
+        .monitor_from_point(at.x + size.width / 2.0, at.y + size.height / 2.0)
+        .ok()
+        .flatten();
+    if let (Some(monitor), Ok(panel_size)) = (monitor, panel.outer_size()) {
+        let area = Rect {
+            position: Position::Physical(*monitor.position()),
+            size: Size::Physical(*monitor.size()),
+        };
+        let origin = panel_origin(icon, panel_size, &area, monitor.scale_factor());
+        let _ = panel.set_position(Position::Physical(origin));
+    }
+    let _ = panel.show();
+    let _ = panel.set_focus();
+}
+
+/// Hides the panel.
+pub fn hide_panel<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(panel) = app.get_webview_window(PANEL_WINDOW) {
+        let _ = panel.hide();
+    }
+}
+
+/// Hides the panel when it loses focus, which is how a click anywhere else closes it, and remembers when.
+pub fn hide_panel_on_blur<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if window.label() != PANEL_WINDOW || !matches!(event, WindowEvent::Focused(false)) {
+        return;
+    }
+    // Hidden already (Esc, Open Rckeep): nothing here was a click on the icon.
+    if window.is_visible().unwrap_or(false) {
+        let _ = window.hide();
+        *PANEL_BLURRED_AT.lock().expect("never held across a panic") = Some(Instant::now());
+    }
+}
+
+/// Shows the main window in front, visible, not minimised and focused, with the app back in the Dock, and closes the panel.
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
+    hide_panel(app);
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
@@ -169,10 +347,13 @@ pub fn hide_on_close<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
         let _ = window.hide();
+        // Cmd+W on the panel closes only the panel: the Dock icon belongs to the main window.
         #[cfg(target_os = "macos")]
-        let _ = window
-            .app_handle()
-            .set_activation_policy(tauri::ActivationPolicy::Accessory);
+        if window.label() == MAIN_WINDOW {
+            let _ = window
+                .app_handle()
+                .set_activation_policy(tauri::ActivationPolicy::Accessory);
+        }
     }
 }
 
@@ -196,7 +377,7 @@ pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
         return;
     };
     // Cmd+Q pressed again while the question is open must not open a second one.
-    if ASKING.swap(true, Ordering::SeqCst) {
+    if !begin_asking() {
         return;
     }
     let texts = Texts::system();
@@ -211,10 +392,11 @@ pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
         ))
         .show(move |confirmed| {
             if !confirmed {
-                ASKING.store(false, Ordering::SeqCst);
+                stop_asking();
                 return;
             }
             // Confirmed, ASKING stays set: while the transfers clean up there is nothing left to ask.
+            set_quitting(&handle, quitting_state(backend.queue.has_rename()));
             tauri::async_runtime::spawn(async move {
                 backend
                     .cancel_all(CLEANUP_PATIENCE, STORE_CLEANUP_PATIENCE)
@@ -222,58 +404,4 @@ pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
                 handle.exit(0);
             });
         });
-}
-
-/// Follows the progress of every queued or running transfer and shows one overall percent beside the icon.
-pub struct Overall {
-    fractions: Mutex<HashMap<String, f64>>,
-    last: Mutex<Option<String>>,
-    show: Box<dyn Fn(Option<String>) + Send + Sync>,
-}
-
-impl Overall {
-    /// A tracker that calls `show` with the new title, or `None` to clear it, whenever the title changes.
-    pub fn new(show: impl Fn(Option<String>) + Send + Sync + 'static) -> Self {
-        Self {
-            fractions: Mutex::new(HashMap::new()),
-            last: Mutex::new(None),
-            show: Box::new(show),
-        }
-    }
-
-    /// Takes one progress event into account and updates the title.
-    pub fn observe(&self, event: &TransferProgress) {
-        let title = {
-            let mut fractions = self.fractions.lock().expect("never held across a panic");
-            match event.step {
-                Step::Done | Step::Failed | Step::Cancelled => {
-                    fractions.remove(&event.id);
-                }
-                // Uploaded; only the check is left, which has no byte progress.
-                Step::Verifying => {
-                    fractions.insert(event.id.clone(), 1.0);
-                }
-                _ => {
-                    let fraction = if event.total_bytes == 0 {
-                        0.0
-                    } else {
-                        event.bytes as f64 / event.total_bytes as f64
-                    };
-                    fractions.insert(event.id.clone(), fraction.min(1.0));
-                }
-            }
-            (!fractions.is_empty()).then(|| {
-                format!(
-                    "{}%",
-                    (fractions.values().sum::<f64>() / fractions.len() as f64 * 100.0).floor()
-                        as u32
-                )
-            })
-        };
-        let mut last = self.last.lock().expect("never held across a panic");
-        if *last != title {
-            (self.show)(title.clone());
-            *last = title;
-        }
-    }
 }

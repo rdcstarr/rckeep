@@ -16,6 +16,7 @@ export function mockBackend(given: Handlers): Call[] {
   const handlers: Handlers = {
     account_state: () => accountState(),
     account_approvals: () => [],
+    transfers: () => [],
     // Asking the service now answers with the account as it is, which is what the test says it is.
     account_sync: (args) => (given.account_state ?? (() => accountState()))(args),
     ...given,
@@ -35,7 +36,10 @@ export function mockBackend(given: Handlers): Call[] {
   return calls;
 }
 
-/** Pushes one progress event to every transfer listener. */
+/** The `seq` of the next progress `emitTransfer` pushes, rising as the backend's does. */
+let nextSeq = 1;
+
+/** Pushes one progress event to every transfer listener; its `seq` rises with each call unless the test gives one. */
 export function emitTransfer(progress: Partial<TransferProgress> & Pick<TransferProgress, "id">) {
   return emit(TRANSFER_EVENT, {
     kind: "upload",
@@ -46,6 +50,8 @@ export function emitTransfer(progress: Partial<TransferProgress> & Pick<Transfer
     etaSeconds: null,
     error: null,
     savedTo: null,
+    seq: nextSeq++,
+    finishedAt: null,
     ...progress,
   } satisfies TransferProgress);
 }

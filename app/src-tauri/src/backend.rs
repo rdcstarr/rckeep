@@ -20,6 +20,7 @@ use crate::names;
 use crate::preview::{PREVIEW_LIMIT, Previews};
 use crate::secrets::Secrets;
 use crate::storages::{Item, Storage};
+use crate::transfer_list::TransferList;
 use crate::transfers::{Emitter, Lock, Queue, UPDATING};
 use crate::transfers::{Task, TransferKind};
 use crate::upload;
@@ -156,6 +157,8 @@ pub struct Backend {
     /// The connection that last passed a test, which is the only one a save accepts.
     pub(crate) tested: Arc<std::sync::Mutex<Option<Connection>>>,
     pub(crate) emit: Emitter,
+    /// This launch's transfers, as the commands read and clear them; the app wires the one its emitter stamps through.
+    pub transfer_list: Arc<TransferList>,
     pub(crate) awake: Arc<Awake>,
     pub(crate) queue: Arc<Queue>,
     /// Held from `begin_update` on, and while a save or a log out runs: no transfer may start, so a restart or a new connection cannot cut one short.
@@ -215,6 +218,7 @@ impl Backend {
             account: Arc::new(Hub::new()),
             tested: Arc::default(),
             emit,
+            transfer_list: Arc::new(TransferList::new(|_| {})),
             awake: Arc::new(awake),
             queue: Arc::new(Queue::new()),
             lock: Arc::default(),
@@ -286,6 +290,12 @@ impl Backend {
     /// Sends the account's events to `events`, by name.
     pub fn with_account_events(mut self, events: crate::account::hub::Events) -> Self {
         self.hub_mut().events = events;
+        self
+    }
+
+    /// Reads and clears the transfers of `list`, the one the emitter stamps every progress through.
+    pub fn with_transfer_list(mut self, list: Arc<TransferList>) -> Self {
+        self.transfer_list = list;
         self
     }
 

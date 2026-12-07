@@ -1,38 +1,28 @@
-//! The menu bar presence on the mock runtime: menu texts, hide on close, the percent title and the quit decision.
+//! The menu bar presence on the mock runtime: menu texts, hide on close, where a click opens what, the panel's place and the quit decision.
 //!
 //! What a mock cannot show is left to the Mac: building the native icon (it needs a display),
 //! closing the window and seeing it hide,
 //! the template recolouring, the title next to the real
-//! icon, the Dock, the native quit dialog, `RunEvent::Reopen` and Cmd+Q.
+//! icon, a click on the icon, the panel showing and taking focus, the Dock, the native quit dialog, `RunEvent::Reopen` and Cmd+Q.
 
 mod common;
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use rckeep_lib::transfers::{Step, TransferKind, TransferProgress};
-use rckeep_lib::tray::{self, Overall, QuitDecision, Texts, quit_decision};
+use rckeep_lib::transfers::Step;
+use rckeep_lib::tray::{
+    self, LeftClick, QuitDecision, Quitting, Texts, is_click_after_blur, left_click, panel_origin,
+    quit_decision, quitting_state,
+};
 use serde_json::json;
 use tauri::test::{mock_builder, mock_context, noop_assets};
-use tauri::{Manager, WebviewWindowBuilder};
+use tauri::{
+    Listener, Manager, PhysicalPosition, PhysicalSize, Position, Rect, Size, WebviewWindowBuilder,
+};
 use tempfile::TempDir;
 
 use common::{S3Harness, noise, request, started};
-
-/// A progress event of an upload in `step` with the given byte counters.
-fn event(id: &str, step: Step, bytes: u64, total_bytes: u64) -> TransferProgress {
-    TransferProgress {
-        id: id.into(),
-        kind: TransferKind::Upload,
-        name: "x".into(),
-        step,
-        bytes,
-        total_bytes,
-        eta_seconds: None,
-        error: None,
-        saved_to: None,
-    }
-}
 
 #[test]
 fn the_texts_and_the_question_follow_the_os_language() {
@@ -106,43 +96,126 @@ fn the_window_behaviour_is_registered_and_showing_the_window_is_safe_with_or_wit
 }
 
 #[test]
-fn the_title_shows_the_overall_percent_while_busy_and_clears_when_idle() {
-    let titles: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
-    let sink = titles.clone();
-    let overall = Overall::new(move |title| sink.lock().unwrap().push(title));
-
-    overall.observe(&event("a", Step::Queued, 0, 0));
-    overall.observe(&event("a", Step::Uploading, 25, 100));
-    overall.observe(&event("a", Step::Uploading, 25, 100));
-    overall.observe(&event("b", Step::Queued, 0, 0));
-    overall.observe(&event("a", Step::Uploading, 100, 100));
-    overall.observe(&event("a", Step::Done, 100, 100));
-    overall.observe(&event("b", Step::Verifying, 0, 50));
-    overall.observe(&event("b", Step::Failed, 0, 50));
-    overall.observe(&event("b", Step::Failed, 0, 50));
-
-    let recorded = titles.lock().unwrap().clone();
-    let shown: Vec<Option<&str>> = recorded.iter().map(|title| title.as_deref()).collect();
-    assert_eq!(
-        shown,
-        [
-            Some("0%"),
-            Some("25%"),
-            Some("12%"),
-            Some("50%"),
-            Some("0%"),
-            Some("100%"),
-            None
-        ],
-        "a title is shown only when it changes, and cleared once nothing is queued"
-    );
-}
-
-#[test]
 fn quitting_asks_only_when_something_is_queued_or_running() {
     assert_eq!(quit_decision(0), QuitDecision::Now);
     assert_eq!(quit_decision(1), QuitDecision::Ask(1));
     assert_eq!(quit_decision(4), QuitDecision::Ask(4));
+}
+
+#[test]
+fn a_left_click_opens_the_panel_once_ready_and_the_window_before() {
+    assert_eq!(left_click(true), LeftClick::Panel);
+    assert_eq!(left_click(false), LeftClick::Window);
+}
+
+#[test]
+fn a_click_right_after_the_panel_lost_focus_is_the_one_that_took_it() {
+    let hid = Instant::now();
+    assert!(is_click_after_blur(
+        Some(hid),
+        hid + Duration::from_millis(299)
+    ));
+    assert!(!is_click_after_blur(
+        Some(hid),
+        hid + Duration::from_millis(300)
+    ));
+    assert!(!is_click_after_blur(None, hid));
+}
+
+/// A rectangle in physical pixels.
+fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
+    Rect {
+        position: Position::Physical(PhysicalPosition::new(x, y)),
+        size: Size::Physical(PhysicalSize::new(width, height)),
+    }
+}
+
+#[test]
+fn the_panel_sits_centred_under_the_icon_four_points_below_it() {
+    let panel = PhysicalSize::new(640, 840);
+    let monitor = rect(0, 0, 2880, 1800);
+    // On a Retina monitor the icon is 2 px per point, so the gap is 8 px.
+    let origin = panel_origin(&rect(2000, 0, 60, 48), panel, &monitor, 2.0);
+    assert_eq!((origin.x, origin.y), (2030 - 320, 48 + 8));
+    let plain = panel_origin(
+        &rect(1000, 0, 30, 24),
+        PhysicalSize::new(320, 420),
+        &rect(0, 0, 1440, 900),
+        1.0,
+    );
+    assert_eq!((plain.x, plain.y), (1015 - 160, 24 + 4));
+}
+
+#[test]
+fn the_panel_stays_inside_the_monitor_that_holds_the_icon() {
+    let panel = PhysicalSize::new(320, 420);
+    let second = rect(1440, 0, 1920, 1080);
+    let right = panel_origin(&rect(3340, 0, 20, 24), panel, &second, 1.0);
+    assert_eq!(
+        right.x,
+        1440 + 1920 - 320,
+        "pushed back from the right edge"
+    );
+    let left = panel_origin(&rect(1445, 0, 20, 24), panel, &second, 1.0);
+    assert_eq!(
+        left.x, 1440,
+        "pushed back from the left edge, which another monitor owns beyond it"
+    );
+    let low = panel_origin(&rect(2000, 900, 20, 24), panel, &second, 1.0);
+    assert_eq!(low.y, 1080 - 420);
+    let huge = panel_origin(
+        &rect(100, 0, 20, 24),
+        PhysicalSize::new(5000, 5000),
+        &second,
+        1.0,
+    );
+    assert_eq!(
+        (huge.x, huge.y),
+        (1440, 0),
+        "a panel larger than the monitor starts at its corner"
+    );
+}
+
+#[test]
+fn quitting_waits_for_the_cleanup_or_for_a_rename_to_finish() {
+    assert_eq!(quitting_state(false), Quitting::Cleaning);
+    assert_eq!(quitting_state(true), Quitting::FinishingRename);
+    assert_eq!(
+        serde_json::to_value(Quitting::Cleaning).unwrap(),
+        json!("cleaning")
+    );
+    assert_eq!(
+        serde_json::to_value(Quitting::FinishingRename).unwrap(),
+        json!("finishingRename")
+    );
+}
+
+#[test]
+fn the_quitting_state_is_read_and_announced_once_set_and_a_second_question_is_refused_meanwhile() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let announced: Arc<Mutex<Vec<String>>> = Arc::default();
+    let sink = announced.clone();
+    app.listen(tray::QUITTING_EVENT, move |event| {
+        sink.lock().unwrap().push(event.payload().to_string());
+    });
+    assert_eq!(tray::quitting(), None);
+
+    assert!(tray::begin_asking(), "the first request opens the question");
+    assert!(
+        !tray::begin_asking(),
+        "a second one while it is open is refused"
+    );
+    tray::set_quitting(app.handle(), quitting_state(true));
+    assert!(!tray::begin_asking(), "and so is one while quitting");
+    tray::stop_asking();
+    assert!(
+        tray::begin_asking(),
+        "keeping the app open lets the owner ask again"
+    );
+    tray::stop_asking();
+
+    assert_eq!(tray::quitting(), Some(Quitting::FinishingRename));
+    assert_eq!(*announced.lock().unwrap(), ["\"finishingRename\""]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

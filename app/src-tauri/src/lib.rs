@@ -26,6 +26,7 @@ pub mod storages;
 pub mod store;
 #[cfg(target_os = "macos")]
 mod terminate;
+pub mod transfer_list;
 pub mod transfers;
 pub mod tray;
 pub mod upload;
@@ -41,6 +42,7 @@ use awake::Awake;
 use backend::Backend;
 use clipboard::SecretClipboard;
 use secrets::Secrets;
+use transfer_list::TransferList;
 use transfers::{Emitter, TRANSFER_EVENT};
 
 /// Where the bundled rclone sits: next to the app executable, where Tauri places a sidecar.
@@ -80,6 +82,11 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
         commands::start_rename,
         commands::start_convert,
         commands::open_legal_page,
+        commands::hide_panel,
+        commands::open_main_window,
+        commands::transfers,
+        commands::clear_finished_transfers,
+        commands::quitting,
         account::commands::account_state,
         account::commands::account_set_server,
         account::commands::account_check_password,
@@ -119,16 +126,19 @@ pub fn new_backend<R: Runtime>(
     let title_app = app.clone();
     let account_app = app.clone();
     let browser_app = app.clone();
-    let overall = tray::Overall::new(move |title| {
+    let list = Arc::new(TransferList::new(move |title| {
         if let Some(icon) = title_app.tray_by_id(tray::TRAY_ID) {
             let _ = icon.set_title(title);
         }
-    });
-    let emit: Emitter = Arc::new(move |progress| {
-        overall.observe(&progress);
+    }));
+    let stamping = list.clone();
+    let emit: Emitter = Arc::new(move |mut progress| {
+        // Stamped before it is emitted, so the event carries what the snapshot will.
+        stamping.observe(&mut progress);
         let _ = app.emit(TRANSFER_EVENT, progress);
     });
     Backend::new(rclone, secrets, emit, awake)
+        .with_transfer_list(list)
         .with_account_events(Arc::new(move |name, payload| {
             let _ = account_app.emit(name, payload);
         }))
@@ -139,6 +149,10 @@ pub fn new_backend<R: Runtime>(
 
 /// Tells the backend when the window comes to the front or leaves it, which is when the account is asked and the approvals are watched.
 fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    // The panel coming and going is not the window coming to the front, which refreshes the account.
+    if window.label() != tray::MAIN_WINDOW {
+        return;
+    }
     let front = match event {
         WindowEvent::Focused(front) => *front,
         // Hiding the window is leaving it, whether or not the system also says it lost the focus.
@@ -165,6 +179,7 @@ pub fn run() {
     builder = builder.on_window_event(move |window, event| {
         if menu_bar {
             tray::hide_on_close(window, event);
+            tray::hide_panel_on_blur(window, event);
         }
         follow_window(window, event);
     });

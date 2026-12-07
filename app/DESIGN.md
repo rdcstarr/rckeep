@@ -173,6 +173,28 @@ error in red) and a small circular stop button. "Clear list" at the bottom once 
 never slides back: a waiting transfer shows it empty, each step that moves data starts its own, and the check,
 which has no byte count, keeps it full and gently pulsing, as the toolbar ring does.
 
+## Menu bar panel
+
+The popover under the menu bar icon, in its own transparent window: 320px wide, at most 480px tall (the window follows the
+content and the list scrolls inside it). The surface fills the window: `--popover`, 10px radius and only the 0.5px edge
+of the popover shadow (the soft drop would be cut by the window), no glass and no animation. Top to bottom, parts
+divided by hairlines:
+
+- **Headline**, 16px sides, 14px above and 12px below: a 13px semibold title, up to two 11px secondary lines and, in two
+  states, one normal push button under them (Review…, Try again). The first state that is true wins: Rckeep is closing,
+  a new Mac waits (its name and when it asked), a transfer failed (and that the original is untouched, for an upload),
+  the storage cannot be reached (Try again), a transfer runs or waits (its step and time left, "N more waiting" or "N more
+  in progress"; the check says the stored copy is being verified and never a percent), transfers finished (what and when),
+  no archives yet, nothing running. What ranks lower stays visible below.
+- **Transfer rows**, the popover's own `TransferRow`: running first, then waiting, then finished with the latest on top,
+  scrolling inside the panel when there are many; "Clear list" at the right under them once anything finished.
+- **Summary**, only while no transfer is listed: "23 archives, 498 GB" at 13px and "Newest: name, date" at 11px
+  secondary, two lines kept in place by "Reading the archive…" while the storage answers (the name gives way to the date
+  when the line is too long). Nothing when the storage cannot be read or holds no archive.
+- **Footer**: "Open Rckeep", the default push button, at the right.
+
+While Rckeep is closing the panel is the headline alone, with no rows, summary or buttons. Esc hides the panel.
+
 ## Buttons and fields
 
 Push buttons are the ones macOS 26 draws in its own alerts, measured there: a capsule 28px tall, 13px medium, 14px side
