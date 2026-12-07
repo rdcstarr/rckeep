@@ -12,13 +12,14 @@ use std::time::{Duration, Instant};
 
 use rckeep_lib::transfers::Step;
 use rckeep_lib::tray::{
-    self, LeftClick, QuitDecision, Quitting, Texts, is_click_after_blur, left_click, panel_origin,
-    quit_decision, quitting_state,
+    self, LeftClick, QuitDecision, Quitting, Screen, Texts, is_click_after_blur, left_click,
+    panel_origin, quit_decision, quitting_state,
 };
 use serde_json::json;
 use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::{
-    Listener, Manager, PhysicalPosition, PhysicalSize, Position, Rect, Size, WebviewWindowBuilder,
+    Listener, LogicalPosition, Manager, PhysicalPosition, PhysicalSize, Position, Rect, Size,
+    WebviewWindowBuilder,
 };
 use tempfile::TempDir;
 
@@ -130,49 +131,93 @@ fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
     }
 }
 
-#[test]
-fn the_panel_sits_centred_under_the_icon_four_points_below_it() {
-    let panel = PhysicalSize::new(640, 840);
-    let monitor = rect(0, 0, 2880, 1800);
-    // On a Retina monitor the icon is 2 px per point, so the gap is 8 px.
-    let origin = panel_origin(&rect(2000, 0, 60, 48), panel, &monitor, 2.0);
-    assert_eq!((origin.x, origin.y), (2030 - 320, 48 + 8));
-    let plain = panel_origin(
-        &rect(1000, 0, 30, 24),
-        PhysicalSize::new(320, 420),
-        &rect(0, 0, 1440, 900),
-        1.0,
-    );
-    assert_eq!((plain.x, plain.y), (1015 - 160, 24 + 4));
+/// A Retina display of 1512 by 982 points with a plain one of 2560 by 1440 on its right, as macOS reports them.
+fn retina_and_plain() -> [Screen; 2] {
+    [
+        Screen {
+            x: 0.0,
+            y: 0.0,
+            width: 1512.0,
+            height: 982.0,
+            scale: 2.0,
+        },
+        Screen {
+            x: 1512.0,
+            y: 0.0,
+            width: 2560.0,
+            height: 1440.0,
+            scale: 1.0,
+        },
+    ]
+}
+
+/// Where the panel goes, in whole points.
+fn placed(icon: Rect, cursor: (f64, f64), screens: &[Screen]) -> Option<(i64, i64)> {
+    panel_origin(
+        &icon,
+        LogicalPosition::new(cursor.0, cursor.1),
+        screens,
+        320.0,
+    )
+    .map(|at| (at.x.round() as i64, at.y.round() as i64))
 }
 
 #[test]
-fn the_panel_stays_inside_the_monitor_that_holds_the_icon() {
-    let panel = PhysicalSize::new(320, 420);
-    let second = rect(1440, 0, 1920, 1080);
-    let right = panel_origin(&rect(3340, 0, 20, 24), panel, &second, 1.0);
+fn the_panel_sits_centred_under_the_icon_four_points_below_it() {
+    let screens = retina_and_plain();
+    // The icon at 1100 points on the Retina display comes as 2200 px, which would be on the plain one read as points.
     assert_eq!(
-        right.x,
-        1440 + 1920 - 320,
-        "pushed back from the right edge"
+        placed(rect(2200, 0, 48, 48), (1110.0, 10.0), &screens),
+        Some((1100 + 12 - 160, 24 + 4))
     );
-    let left = panel_origin(&rect(1445, 0, 20, 24), panel, &second, 1.0);
+    // The same icon on the plain display's menu bar comes in its own pixels, one per point.
     assert_eq!(
-        left.x, 1440,
-        "pushed back from the left edge, which another monitor owns beyond it"
+        placed(rect(3000, 0, 24, 24), (3010.0, 10.0), &screens),
+        Some((3000 + 12 - 160, 24 + 4))
     );
-    let low = panel_origin(&rect(2000, 900, 20, 24), panel, &second, 1.0);
-    assert_eq!(low.y, 1080 - 420);
-    let huge = panel_origin(
-        &rect(100, 0, 20, 24),
-        PhysicalSize::new(5000, 5000),
-        &second,
-        1.0,
+}
+
+#[test]
+fn the_panel_stays_inside_the_screen_that_was_clicked() {
+    let screens = retina_and_plain();
+    assert_eq!(
+        placed(rect(3000, 0, 48, 48), (1505.0, 10.0), &screens).map(|at| at.0),
+        Some(1512 - 320),
+        "pushed back from the right edge of the Retina display"
     );
     assert_eq!(
-        (huge.x, huge.y),
-        (1440, 0),
-        "a panel larger than the monitor starts at its corner"
+        placed(rect(1515, 0, 24, 24), (1520.0, 10.0), &screens).map(|at| at.0),
+        Some(1512),
+        "pushed back from the left edge of the plain one, which the Retina display owns beyond it"
+    );
+    let left = [Screen {
+        x: -1920.0,
+        y: 0.0,
+        width: 1920.0,
+        height: 1080.0,
+        scale: 1.0,
+    }];
+    assert_eq!(
+        placed(rect(-500, 0, 24, 24), (-490.0, 10.0), &left),
+        Some((-500 + 12 - 160, 28)),
+        "a screen on the left of the main one has negative points"
+    );
+    let narrow = [Screen {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 600.0,
+        scale: 1.0,
+    }];
+    assert_eq!(
+        placed(rect(100, 0, 24, 24), (110.0, 10.0), &narrow).map(|at| at.0),
+        Some(0),
+        "a panel wider than the screen starts at its edge"
+    );
+    assert_eq!(
+        placed(rect(100, 0, 24, 24), (9000.0, 10.0), &screens),
+        None,
+        "a cursor on no screen places nothing"
     );
 }
 

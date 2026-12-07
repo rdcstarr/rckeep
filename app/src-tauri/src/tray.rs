@@ -9,8 +9,8 @@ use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, Emitter as _, Manager, PhysicalPosition, PhysicalSize, Position, Rect, Runtime,
-    Size, Window, WindowEvent,
+    AppHandle, Emitter as _, LogicalPosition, Manager, Monitor, Position, Rect, Runtime, Window,
+    WindowEvent,
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
@@ -159,29 +159,61 @@ pub fn is_click_after_blur(blurred_at: Option<Instant>, clicked_at: Instant) -> 
     blurred_at.is_some_and(|at| clicked_at.saturating_duration_since(at) < BLUR_GRACE)
 }
 
-/// Where the panel's top left goes: its centre under the icon's centre and its top `PANEL_GAP` points below the icon,
-/// kept inside `monitor`; `scale` is the monitor's, which turns points into the pixels `icon` and `monitor` are in.
+/// One monitor as macOS lays them out: its frame in points, from the top left of the main display, and its pixels per point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Screen {
+    /// The left edge, in points.
+    pub x: f64,
+    /// The top edge, in points.
+    pub y: f64,
+    /// The width, in points.
+    pub width: f64,
+    /// The height, in points.
+    pub height: f64,
+    /// How many pixels make one point on it.
+    pub scale: f64,
+}
+
+impl Screen {
+    /// The screen of a monitor, whose position and size come in its own pixels.
+    pub fn of(monitor: &Monitor) -> Self {
+        let scale = monitor.scale_factor();
+        let at = monitor.position().to_logical::<f64>(scale);
+        let size = monitor.size().to_logical::<f64>(scale);
+        Self {
+            x: at.x,
+            y: at.y,
+            width: size.width,
+            height: size.height,
+            scale,
+        }
+    }
+
+    /// Whether `point`, in points, lies on this screen.
+    fn holds(&self, point: LogicalPosition<f64>) -> bool {
+        (self.x..self.x + self.width).contains(&point.x)
+            && (self.y..self.y + self.height).contains(&point.y)
+    }
+}
+
+/// Where the panel's top left goes, in points: its centre under the icon's centre and its top `PANEL_GAP` points below
+/// it, kept inside the screen that was clicked; `None` when the cursor is on no screen.
+///
+/// The icon comes in the pixels of the screen it is on, which only the cursor tells: with a Retina display beside a plain
+/// one, the same pixel count lands on either, so the screen is found from the cursor and never from the icon.
 pub fn panel_origin(
     icon: &Rect,
-    panel: PhysicalSize<u32>,
-    monitor: &Rect,
-    scale: f64,
-) -> PhysicalPosition<i32> {
-    let icon_at: PhysicalPosition<f64> = icon.position.to_physical(scale);
-    let icon_size: PhysicalSize<f64> = icon.size.to_physical(scale);
-    let monitor_at: PhysicalPosition<f64> = monitor.position.to_physical(scale);
-    let monitor_size: PhysicalSize<f64> = monitor.size.to_physical(scale);
-    let (width, height) = (f64::from(panel.width), f64::from(panel.height));
-    let x = icon_at.x + icon_size.width / 2.0 - width / 2.0;
-    let y = icon_at.y + icon_size.height + PANEL_GAP * scale;
-    // `min` then `max`, not `clamp`: a panel larger than the monitor must not panic.
-    let x = x
-        .min(monitor_at.x + monitor_size.width - width)
-        .max(monitor_at.x);
-    let y = y
-        .min(monitor_at.y + monitor_size.height - height)
-        .max(monitor_at.y);
-    PhysicalPosition::new(x.round() as i32, y.round() as i32)
+    cursor: LogicalPosition<f64>,
+    screens: &[Screen],
+    panel_width: f64,
+) -> Option<LogicalPosition<f64>> {
+    let screen = screens.iter().find(|screen| screen.holds(cursor))?;
+    let at = icon.position.to_logical::<f64>(screen.scale);
+    let size = icon.size.to_logical::<f64>(screen.scale);
+    let x = at.x + size.width / 2.0 - panel_width / 2.0;
+    // `min` then `max`, not `clamp`: a panel wider than the screen must not panic.
+    let x = x.min(screen.x + screen.width - panel_width).max(screen.x);
+    Some(LogicalPosition::new(x, at.y + size.height + PANEL_GAP))
 }
 
 /// What Rckeep waits for once Quit is confirmed.
@@ -270,20 +302,27 @@ fn on_left_click<R: Runtime>(app: &AppHandle<R>, icon: Rect) {
     if is_click_after_blur(blurred_at, clicked_at) {
         return;
     }
+    // Read now, while it is still on the icon; it comes in the main display's pixels.
+    let cursor = app
+        .cursor_position()
+        .ok()
+        .zip(app.primary_monitor().ok().flatten())
+        .map(|(at, main)| at.to_logical::<f64>(main.scale_factor()));
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let ready = matches!(app.state::<Backend>().stage().await, Ok(Stage::Ready));
         match left_click(ready) {
             LeftClick::Window => show_main(&app),
-            LeftClick::Panel => toggle_panel(&app, &icon),
+            LeftClick::Panel => toggle_panel(&app, &icon, cursor),
         }
     });
 }
 
-/// Hides the panel if it is open, otherwise places it under the icon at `icon` and shows it focused.
+/// Hides the panel if it is open, otherwise places it under the icon at `icon`, on the screen the `cursor` is on, and
+/// shows it focused.
 ///
 /// The activation policy is left alone, so the panel never brings the Dock icon.
-fn toggle_panel<R: Runtime>(app: &AppHandle<R>, icon: &Rect) {
+fn toggle_panel<R: Runtime>(app: &AppHandle<R>, icon: &Rect, cursor: Option<LogicalPosition<f64>>) {
     let Some(panel) = app.get_webview_window(PANEL_WINDOW) else {
         return;
     };
@@ -291,20 +330,23 @@ fn toggle_panel<R: Runtime>(app: &AppHandle<R>, icon: &Rect) {
         let _ = panel.hide();
         return;
     }
-    // The click carries the icon in physical pixels, which ignore the scale.
-    let at: PhysicalPosition<f64> = icon.position.to_physical(1.0);
-    let size: PhysicalSize<f64> = icon.size.to_physical(1.0);
-    let monitor = app
-        .monitor_from_point(at.x + size.width / 2.0, at.y + size.height / 2.0)
+    let screens: Vec<Screen> = app
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(Screen::of)
+        .collect();
+    let width = panel
+        .outer_size()
         .ok()
-        .flatten();
-    if let (Some(monitor), Ok(panel_size)) = (monitor, panel.outer_size()) {
-        let area = Rect {
-            position: Position::Physical(*monitor.position()),
-            size: Size::Physical(*monitor.size()),
-        };
-        let origin = panel_origin(icon, panel_size, &area, monitor.scale_factor());
-        let _ = panel.set_position(Position::Physical(origin));
+        .zip(panel.scale_factor().ok())
+        .map(|(size, scale)| size.to_logical::<f64>(scale).width);
+    // Points go to the window as they are: macOS places windows in points on every screen.
+    if let Some(origin) = cursor
+        .zip(width)
+        .and_then(|(cursor, width)| panel_origin(icon, cursor, &screens, width))
+    {
+        let _ = panel.set_position(Position::Logical(origin));
     }
     let _ = panel.show();
     let _ = panel.set_focus();
