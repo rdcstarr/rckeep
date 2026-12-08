@@ -48,23 +48,19 @@ export default function MenuBarPanel() {
       {!quitting && (
         <>
           {ordered.length > 0 && (
-            <>
-              <ul aria-label={t("transfer.label")} className="min-h-0 divide-y overflow-y-auto border-t">
-                {ordered.map((transfer) => (
-                  <TransferRow key={transfer.id} transfer={transfer} />
-                ))}
-              </ul>
-              {ordered.some((transfer) => isFinished(transfer.step)) && (
-                <div className="flex justify-end border-t px-4 py-2">
-                  <Button variant="link" size="xs" className="h-auto px-0 text-xs" onClick={clearFinished}>
-                    {t("transfer.clear")}
-                  </Button>
-                </div>
-              )}
-            </>
+            <ul aria-label={t("transfer.label")} className="min-h-0 divide-y overflow-y-auto border-t">
+              {ordered.map((transfer) => (
+                <TransferRow key={transfer.id} transfer={transfer} />
+              ))}
+            </ul>
           )}
           {ordered.length === 0 && <PanelSummary listing={listing} />}
-          <div className="flex justify-end border-t px-3 py-2.5">
+          <div className="flex justify-end gap-2 border-t px-3 py-2.5">
+            {ordered.some((transfer) => isFinished(transfer.step)) && (
+              <Button variant="outline" className="mr-auto" onClick={clearFinished}>
+                {t("transfer.clear")}
+              </Button>
+            )}
             <Button onClick={() => void api.openMainWindow()}>{t("panel.open")}</Button>
           </div>
         </>

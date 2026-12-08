@@ -81,6 +81,8 @@ export default function Library({ onSettings, updater, onBusyChange, onWrongWord
   const { listing, load } = useArchiveListing(dropSelection, onWrongWords);
 
   const { transfers, clearFinished } = useTransfers((transfer) => {
+    // A transfer starting opens the popover so the owner sees it; the ones already listed when the screen opens do not.
+    if (transfer.step === "queued") setPopoverOpen(true);
     if (transfer.kind === "upload" && transfer.step === "done") void load(true);
     // A rename or conversion that fails or is cancelled may still have changed what is listed (a rollback, a half-made copy), so it reloads too.
     if (["rename", "convert"].includes(transfer.kind) && isFinished(transfer.step)) void load(true);
@@ -95,13 +97,16 @@ export default function Library({ onSettings, updater, onBusyChange, onWrongWord
     return () => onBusyChange(false);
   }, [busy, onBusyChange]);
 
-  // A newly queued transfer opens the popover so the owner sees it start.
-  const seen = useRef(0);
   useEffect(() => {
-    if (transfers.length > seen.current) setPopoverOpen(true);
     if (transfers.length === 0) setPopoverOpen(false);
-    seen.current = transfers.length;
   }, [transfers.length]);
+
+  // Like any macOS popover it closes when the window loses focus, which hiding the window does too.
+  useEffect(() => {
+    const close = () => setPopoverOpen(false);
+    window.addEventListener("blur", close);
+    return () => window.removeEventListener("blur", close);
+  }, []);
 
   const dragging = useFileDrop(async (paths) => {
     if (covered) return;

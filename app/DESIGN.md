@@ -167,7 +167,7 @@ replacing the check button, or a red error line).
 ## Transfers
 
 Safari's downloads popover: a 320px popover under the toolbar button (opens by itself when a transfer is
-queued, closes on an outside click). Each row has a 32px icon, the name, a 4px accent bar, a 11px
+queued, closes on an outside click and when the window loses focus or is closed). Each row has a 32px icon, the name, a 4px accent bar, a 11px
 status line ("12.4 GB of 482 GB — 56 min left", "Uploaded and verified" with a green check, or the
 error in red) and a small circular stop button. "Clear list" at the bottom once anything has finished. The bar
 never slides back: a waiting transfer shows it empty, each step that moves data starts its own, and the check,
@@ -187,11 +187,12 @@ divided by hairlines:
   in progress"; the check says the stored copy is being verified and never a percent), transfers finished (what and when),
   no archives yet, nothing running. What ranks lower stays visible below.
 - **Transfer rows**, the popover's own `TransferRow`: running first, then waiting, then finished with the latest on top,
-  scrolling inside the panel when there are many; "Clear list" at the right under them once anything finished.
+  scrolling inside the panel when there are many.
 - **Summary**, only while no transfer is listed: "23 archives, 498 GB" at 13px and "Newest: name, date" at 11px
   secondary, two lines kept in place by "Reading the archive…" while the storage answers (the name gives way to the date
   when the line is too long). Nothing when the storage cannot be read or holds no archive.
-- **Footer**: "Open Rckeep", the default push button, at the right.
+- **Footer**, one row: "Clear list", a normal push button, at the left once anything finished, and "Open Rckeep", the
+  default push button, at the right.
 
 While Rckeep is closing the panel is the headline alone, with no rows, summary or buttons. Esc hides the panel.
 

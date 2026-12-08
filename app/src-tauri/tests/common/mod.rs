@@ -336,6 +336,20 @@ pub fn backend_logging(
     (Backend::new(rclone(), secrets.clone(), emit, awake), log)
 }
 
+/// Limits how fast `backend` sends and receives, through the engine that copies into the storage too; `"off"` lifts the limit.
+pub async fn throttle(backend: &Backend, rate: &str) {
+    let engines = [
+        backend.engine().await.unwrap().client().clone(),
+        backend.copier().await.unwrap().client().clone(),
+    ];
+    for client in engines {
+        client
+            .call("core/bwlimit", serde_json::json!({ "rate": rate }))
+            .await
+            .unwrap();
+    }
+}
+
 /// Waits until the transfer `id` has ended and returns its events.
 pub async fn ended(log: &Log, id: &str) -> Vec<TransferProgress> {
     ended_within(log, id, 30).await

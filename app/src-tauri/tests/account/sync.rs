@@ -113,11 +113,7 @@ async fn a_change_that_arrives_during_a_transfer_waits_for_it_and_is_applied_aft
         b,
         ..
     } = pair().await;
-    let client = b.backend.engine().await.unwrap().client().clone();
-    client
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    super::common::throttle(&b.backend, "1M").await;
     let folder = TempDir::new().unwrap();
     std::fs::write(folder.path().join("big.bin"), noise(1_500_000, 4)).unwrap();
     let transfer = b
@@ -147,10 +143,7 @@ async fn a_change_that_arrives_during_a_transfer_waits_for_it_and_is_applied_aft
     .await;
     assert_eq!(b.storages()[0]["connection"]["region"], "garage");
     // The archive still lists with the redefined remotes.
-    client
-        .call("core/bwlimit", json!({ "rate": "off" }))
-        .await
-        .unwrap();
+    super::common::throttle(&b.backend, "off").await;
     assert_eq!(b.backend.list_archives().await.unwrap().len(), 1);
 }
 
@@ -159,11 +152,7 @@ async fn saving_new_keys_goes_to_the_account_first_and_a_transfer_makes_it_wait(
     let Pair {
         fake, harness, a, ..
     } = pair().await;
-    let client = a.backend.engine().await.unwrap().client().clone();
-    client
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    super::common::throttle(&a.backend, "1M").await;
     let folder = TempDir::new().unwrap();
     std::fs::write(folder.path().join("big.bin"), noise(1_500_000, 4)).unwrap();
     let transfer = a

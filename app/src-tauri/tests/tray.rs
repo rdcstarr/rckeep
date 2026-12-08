@@ -267,13 +267,9 @@ fn the_quitting_state_is_read_and_announced_once_set_and_a_second_question_is_re
 async fn confirming_the_quit_cancels_every_queued_and_running_transfer() {
     let harness = S3Harness::start(false).await;
     let (backend, log, _) = started(&harness).await;
-    let client = backend.engine().await.unwrap().client().clone();
     let folder = TempDir::new().unwrap();
     std::fs::write(folder.path().join("big.bin"), noise(4_000_000, 6)).unwrap();
-    client
-        .call("core/bwlimit", json!({ "rate": "512k" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "512k").await;
     assert_eq!(backend.active_transfers(), 0);
 
     let first = backend

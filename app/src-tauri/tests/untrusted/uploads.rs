@@ -17,7 +17,7 @@ use tempfile::TempDir;
 
 use crate::common::{
     S3Harness, assert_same_tree, backend_logging, ended, files_under, noise, ready, request,
-    started, upload,
+    started, throttle, upload,
 };
 use crate::support::{
     archived, assert_whole, at_step, client_of, downloaded, listed, now, proxied, put_rename,
@@ -221,13 +221,7 @@ async fn a_cancelled_upload_of_a_file_removes_nothing_that_it_did_not_store() {
     let item = dir.path().join("item");
     std::fs::write(&item, noise(4_000_000, 7)).unwrap();
     let (backend, log) = backend_logging(&secrets, Awake::none(), |_| {});
-    let slow = client_of(&backend).await;
-    let limit = async |rate: &str| {
-        slow.call("core/bwlimit", json!({ "rate": rate }))
-            .await
-            .unwrap();
-    };
-    limit("1M").await;
+    throttle(&backend, "1M").await;
     let id = backend
         .start_upload(request(&item, "alpha", false, false))
         .await
@@ -250,7 +244,7 @@ async fn a_cancelled_upload_of_a_file_removes_nothing_that_it_did_not_store() {
         .unwrap();
     backend.cancel_transfer(&id);
     assert_eq!(ended(&log, &id).await.last().unwrap().step, Step::Cancelled);
-    limit("off").await;
+    throttle(&backend, "off").await;
     assert_eq!(
         client.get_file("vault:", "alpha").await.unwrap(),
         Some(noise(30_000, 1))
@@ -494,13 +488,7 @@ async fn a_replacement_cancelled_while_it_is_sent_keeps_the_old_data_and_leaves_
     std::fs::create_dir(newer.path().join("item")).unwrap();
     std::fs::write(newer.path().join("item/big.bin"), noise(4_000_000, 3)).unwrap();
     let (backend, log) = backend_logging(&secrets, Awake::none(), |_| {});
-    let slow = client_of(&backend).await;
-    let limit = async |rate: &str| {
-        slow.call("core/bwlimit", json!({ "rate": rate }))
-            .await
-            .unwrap();
-    };
-    limit("1M").await;
+    throttle(&backend, "1M").await;
     let item = newer.path().join("item");
     let id = backend
         .start_upload(request(&item, "alpha", false, true))
@@ -519,7 +507,7 @@ async fn a_replacement_cancelled_while_it_is_sent_keeps_the_old_data_and_leaves_
     }
     backend.cancel_transfer(&id);
     assert_eq!(ended(&log, &id).await.last().unwrap().step, Step::Cancelled);
-    limit("off").await;
+    throttle(&backend, "off").await;
     assert_whole(&first, &old, "alpha", Kind::Folder).await;
     assert_eq!(listed(&first).await, ["alpha"]);
     assert!(stored_as(&client, "alpha-replacement").await.is_empty());
@@ -980,10 +968,7 @@ async fn a_replacement_does_not_take_the_working_name_of_an_upload_that_waits_fo
     let (first, first_log, secrets) = started(&harness).await;
     archived(&first, &first_log, &source(Kind::File, 1), "alpha").await;
     let (backend, log) = backend_logging(&secrets, Awake::none(), |_| {});
-    let slow = client_of(&backend).await;
-    slow.call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    throttle(&backend, "1M").await;
     let big = TempDir::new().unwrap();
     std::fs::write(big.path().join("item"), noise(1_500_000, 5)).unwrap();
     let (newer, waiting) = (source(Kind::File, 7), source(Kind::File, 3));
@@ -1319,11 +1304,7 @@ async fn quitting_waits_for_the_cleanup_of_a_cancelled_folder_upload_however_slo
         .update_storage(|storage| storage.connection.address = address)
         .unwrap();
     let (backend, log) = backend_logging(&secrets, Awake::none(), |_| {});
-    client_of(&backend)
-        .await
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    throttle(&backend, "1M").await;
     let id = backend
         .start_upload(request(&folder, "alpha", false, false))
         .await

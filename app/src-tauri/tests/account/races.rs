@@ -80,11 +80,7 @@ async fn a_transfer_queued_while_the_account_is_being_asked_makes_the_change_wai
         .unwrap();
     items[at] = owner.seal(storage_id(&fake), MADE + 1, &rotated, &owner.words);
     fake.restore_vault(EMAIL, items);
-    let client = b.backend.engine().await.unwrap().client().clone();
-    client
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    super::common::throttle(&b.backend, "1M").await;
 
     let gate = fake.gate("get-vault");
     let syncing = tokio::spawn({

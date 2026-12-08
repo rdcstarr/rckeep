@@ -534,11 +534,7 @@ async fn a_cancelled_conversion_leaves_the_original_listed_and_nothing_of_the_ta
     upload(&backend, &log, request(folder.path(), "big", false, false)).await;
     let listed_before = backend.list_archives().await.unwrap();
     let files_before = stored(&harness);
-    let client = backend.engine().await.unwrap().client().clone();
-    client
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "1M").await;
 
     let id = backend.start_convert("big".into()).await.unwrap();
     // Wait until the converted copy is on its way up, then cancel.
@@ -555,10 +551,7 @@ async fn a_cancelled_conversion_leaves_the_original_listed_and_nothing_of_the_ta
     }
     backend.cancel_transfer(&id);
     let events = ended(&log, &id).await;
-    client
-        .call("core/bwlimit", json!({ "rate": "off" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "off").await;
 
     assert_eq!(events.last().unwrap().step, Step::Cancelled, "{events:?}");
     assert_eq!(backend.list_archives().await.unwrap(), listed_before);
@@ -630,10 +623,7 @@ async fn a_converted_name_that_is_taken_or_already_claimed_is_refused() {
         "name exists"
     );
 
-    client
-        .call("core/bwlimit", json!({ "rate": "512k" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "512k").await;
     let id = backend.start_convert("tree-2.zip".into()).await.unwrap();
     assert_eq!(
         backend
@@ -645,10 +635,7 @@ async fn a_converted_name_that_is_taken_or_already_claimed_is_refused() {
     );
     backend.cancel_transfer(&id);
     ended(&log, &id).await;
-    client
-        .call("core/bwlimit", json!({ "rate": "off" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "off").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -683,11 +670,7 @@ async fn an_archive_that_an_upload_holds_is_not_deleted_until_the_upload_ends() 
         request(folder.path(), "other", false, false),
     )
     .await;
-    let client = backend.engine().await.unwrap().client().clone();
-    client
-        .call("core/bwlimit", json!({ "rate": "300k" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "300k").await;
 
     let id = backend
         .start_upload(request(folder.path(), "tree", false, true))
@@ -714,10 +697,7 @@ async fn an_archive_that_an_upload_holds_is_not_deleted_until_the_upload_ends() 
     .await;
 
     let events = ended(&log, &id).await;
-    client
-        .call("core/bwlimit", json!({ "rate": "off" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "off").await;
     assert_eq!(events.last().unwrap().step, Step::Done, "{events:?}");
     backend
         .cryptcheck(folder.path(), "tree", Kind::Folder)
@@ -734,11 +714,7 @@ async fn an_archive_that_a_conversion_holds_is_not_deleted_under_either_name() {
     let (backend, log, _) = started(&harness).await;
     let folder = tree();
     upload(&backend, &log, request(folder.path(), "tree", false, false)).await;
-    let client = backend.engine().await.unwrap().client().clone();
-    client
-        .call("core/bwlimit", json!({ "rate": "512k" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "512k").await;
 
     let id = backend.start_convert("tree".into()).await.unwrap();
     for name in ["tree", "tree.zip"] {
@@ -749,10 +725,7 @@ async fn an_archive_that_a_conversion_holds_is_not_deleted_under_either_name() {
     }
     backend.cancel_transfer(&id);
     ended(&log, &id).await;
-    client
-        .call("core/bwlimit", json!({ "rate": "off" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "off").await;
 
     assert_eq!(listed(&backend).await, ["tree"]);
     backend

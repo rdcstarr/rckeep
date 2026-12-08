@@ -150,6 +150,8 @@ pub struct Backend {
     rclone: PathBuf,
     pub(crate) secrets: Secrets,
     pub(crate) engine: Arc<OnceCell<Engine>>,
+    /// The engine that copies into the storage, apart from `engine` so that a copy that does not heed a stop can be ended with it.
+    copier: Arc<std::sync::Mutex<Option<Arc<Engine>>>>,
     /// Serialises the flows that read then rewrite the Keychain item, so two calls cannot interleave.
     pub(crate) flow: Arc<Mutex<()>>,
     /// This Mac's side of the account: the flow under way, what the last sync found and the timers.
@@ -214,6 +216,7 @@ impl Backend {
             rclone,
             secrets,
             engine: Arc::new(OnceCell::new()),
+            copier: Arc::default(),
             flow: Arc::new(Mutex::new(())),
             account: Arc::new(Hub::new()),
             tested: Arc::default(),
@@ -253,6 +256,7 @@ impl Backend {
         if let Some(engine) = self.engine.get() {
             engine.shutdown();
         }
+        self.end_copier();
         self.clear_previews();
         let _ = std::fs::remove_dir_all(&self.preview_root);
         let _ = std::fs::remove_dir_all(self.work_root.join(&*self.owner));
@@ -393,6 +397,46 @@ impl Backend {
         self.awake.is_holding()
     }
 
+    /// The engine that copies into the storage, started on first use, with the saved remotes defined again each time it is handed out.
+    pub async fn copier(&self) -> Result<Arc<Engine>, String> {
+        let running = self
+            .copier
+            .lock()
+            .expect("never held across a panic")
+            .clone();
+        let engine = match running {
+            Some(engine) => engine,
+            None => {
+                let started = Engine::start(&self.rclone)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                // The lock is never held across a wait, so that quitting can always take it; a copier started meanwhile is kept.
+                self.copier
+                    .lock()
+                    .expect("never held across a panic")
+                    .get_or_insert(Arc::new(started))
+                    .clone()
+            }
+        };
+        let stored = self.secrets.storage()?.ok_or("no connection")?;
+        self.define_remotes(engine.client(), &stored)
+            .await
+            .map_err(failed)?;
+        Ok(engine)
+    }
+
+    /// Ends the copier with every copy it runs and the remotes it holds; the next copy starts a new one.
+    pub(crate) fn end_copier(&self) {
+        let copier = self
+            .copier
+            .lock()
+            .expect("never held across a panic")
+            .take();
+        if let Some(engine) = copier {
+            engine.shutdown();
+        }
+    }
+
     /// The running engine, started on first use with the saved remotes already defined.
     pub async fn engine(&self) -> Result<&Engine, String> {
         let engine = self
@@ -527,6 +571,7 @@ impl Backend {
                 let _ = engine.client().delete_remote(remote).await;
             }
         }
+        self.end_copier();
         self.zips.clear();
         self.manifests.clear();
         self.queue.clear_claims();

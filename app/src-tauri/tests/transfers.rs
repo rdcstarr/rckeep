@@ -209,13 +209,9 @@ async fn cancelling_an_upload_lists_nothing_and_purges_what_was_written() {
     let _turn = ZIP_TURN.lock().await;
     let harness = S3Harness::start(false).await;
     let (backend, log, _) = started(&harness).await;
-    let client = backend.engine().await.unwrap().client().clone();
     let folder = TempDir::new().unwrap();
     std::fs::write(folder.path().join("big.bin"), noise(4_000_000, 3)).unwrap();
-    client
-        .call("core/bwlimit", json!({ "rate": "512k" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "512k").await;
 
     let id = backend
         .start_upload(request(folder.path(), "projects", true, false))
@@ -242,6 +238,46 @@ async fn cancelling_an_upload_lists_nothing_and_purges_what_was_written() {
         1
     );
     assert!(temp_zips().is_empty());
+}
+
+#[tokio::test]
+async fn cancelling_an_upload_while_rclone_reads_its_file_before_sending_ends_it_at_once() {
+    let harness = S3Harness::start(false).await;
+    let (backend, log, _) = started(&harness).await;
+    let folder = TempDir::new().unwrap();
+    let file = folder.path().join("huge.zip");
+    // Sparse, so it takes no room; rclone still reads and encrypts all of it for its checksum before sending a byte, which takes
+    // about a minute and does not heed a stop.
+    std::fs::File::create(&file)
+        .unwrap()
+        .set_len(32 << 30)
+        .unwrap();
+
+    let id = backend
+        .start_upload(request(&file, "huge.zip", false, false))
+        .await
+        .unwrap();
+    for _ in 0..200 {
+        if log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| event.step == Step::Uploading)
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let cancelled_at = std::time::Instant::now();
+    backend.cancel_transfer(&id);
+    let events = common::ended_within(&log, &id, 120).await;
+    let took = cancelled_at.elapsed();
+
+    assert_eq!(events.last().unwrap().step, Step::Cancelled);
+    assert!(took < Duration::from_secs(10), "the cancel took {took:?}");
+    assert!(backend.list_archives().await.unwrap().is_empty());
+    assert_eq!(std::fs::metadata(&file).unwrap().len(), 32 << 30);
 }
 
 #[tokio::test]
@@ -566,13 +602,9 @@ async fn downloads_are_identical_and_never_overwrite_anything() {
 async fn transfers_run_one_at_a_time_and_a_queued_one_can_be_cancelled() {
     let harness = S3Harness::start(false).await;
     let (backend, log, _) = started(&harness).await;
-    let client = backend.engine().await.unwrap().client().clone();
     let folder = TempDir::new().unwrap();
     std::fs::write(folder.path().join("big.bin"), noise(1_500_000, 5)).unwrap();
-    client
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "1M").await;
 
     let first = backend
         .start_upload(request(folder.path(), "first", false, false))
@@ -615,13 +647,9 @@ async fn the_mac_is_held_awake_while_the_queue_is_busy_and_released_when_it_is_i
     let harness = S3Harness::start(false).await;
     let (secrets, _, _) = ready(&harness, "shelf").await;
     let (backend, log) = backend_logging(&secrets, Awake::with_command("sleep", &["60"]), |_| {});
-    let client = backend.engine().await.unwrap().client().clone();
     let folder = TempDir::new().unwrap();
     std::fs::write(folder.path().join("big.bin"), noise(1_000_000, 2)).unwrap();
-    client
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "1M").await;
     assert!(!backend.is_awake());
 
     let first = backend
@@ -797,12 +825,8 @@ async fn progress_events_have_the_shape_the_frontend_reads() {
 async fn one_name_cannot_be_queued_twice_and_the_first_archive_survives() {
     let harness = S3Harness::start(false).await;
     let (backend, log, _) = started(&harness).await;
-    let client = backend.engine().await.unwrap().client().clone();
     let folder = tree();
-    client
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "1M").await;
 
     let first = backend
         .start_upload(request(folder.path(), "dup", false, false))
@@ -854,10 +878,7 @@ async fn a_name_taken_by_another_mac_while_queued_fails_the_upload_without_touch
     let (backend, log, _) = started(&harness).await;
     let client = backend.engine().await.unwrap().client().clone();
     let folder = tree();
-    client
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "1M").await;
 
     std::fs::write(folder.path().join("slow.bin"), noise(3_000_000, 8)).unwrap();
     let first = backend

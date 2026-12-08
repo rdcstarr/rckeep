@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import Library from "@/components/Library";
 import { UPDATING, type Archive } from "@/lib/api";
 import { emitTransfer, mockBackend } from "@/test/backend";
+import { progress } from "@/test/panel";
 import { LIBRARY_PROPS } from "@/test/updater";
 
 /** Drops the zero-width break hints archive names carry in alert titles. */
@@ -343,6 +344,33 @@ test("a queued transfer shows the toolbar button and opens the popover under it"
 
   expect(await screen.findByRole("button", { name: "Transfers" })).toBeTruthy();
   expect(await screen.findByText("new-upload")).toBeTruthy();
+});
+
+test("the transfers popover closes when the window loses focus or is closed", async () => {
+  mockBackend({ list_archives: () => ARCHIVES });
+  render(<Library {...LIBRARY_PROPS} />);
+  await screen.findByText("taxes-2024");
+  await act(async () => {
+    await emitTransfer({ id: "u2", name: "new-upload", step: "queued" });
+  });
+  expect(await screen.findByText("new-upload")).toBeTruthy();
+
+  fireEvent.blur(window);
+
+  await waitFor(() => expect(screen.queryByText("new-upload")).toBeNull());
+  expect(screen.getByRole("button", { name: "Transfers" })).toBeTruthy();
+});
+
+test("transfers already listed when the library opens leave the popover closed", async () => {
+  mockBackend({
+    list_archives: () => ARCHIVES,
+    transfers: () => [progress({ id: "u1", name: "old-upload", step: "done", seq: 4, finishedAt: 1_700_000_000 })],
+  });
+  render(<Library {...LIBRARY_PROPS} />);
+  await screen.findByText("taxes-2024");
+
+  expect(await screen.findByRole("button", { name: "Transfers" })).toBeTruthy();
+  expect(screen.queryByText("old-upload")).toBeNull();
 });
 
 /** The names of the rows, top to bottom. */

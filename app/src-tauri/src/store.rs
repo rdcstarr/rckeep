@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -43,7 +44,7 @@ pub async fn store(
         return Err(NAME_EXISTS.into());
     }
     let (method, params) = copy_params(local, name, kind);
-    let copied = run_job(&client, cancel, reporter, Step::Uploading, method, params).await;
+    let copied = copy(backend, reporter, cancel, method, params).await;
     // A file is there only once its copy ended; of a folder, some of it may be there however the copy ended.
     let mine = match (&copied, kind) {
         (Ok(true), Kind::File) => version(&client, name).await,
@@ -58,6 +59,32 @@ pub async fn store(
         remove_own(backend, local, name, kind, mine.unwrap_or(None)).await;
     }
     listed
+}
+
+/// How long a cancelled copy may take to stop before its rclone is ended: a copy that is sending stops in a fraction of a second.
+const STOP_PATIENCE: Duration = Duration::from_secs(5);
+
+/// Runs the copy `method` on the copier, the one copy it runs since transfers take turns; `Ok(false)` means cancelled.
+async fn copy(
+    backend: &Backend,
+    reporter: &Reporter,
+    cancel: &Arc<Cancel>,
+    method: &str,
+    params: Value,
+) -> Result<bool, String> {
+    let copier = backend.copier().await?;
+    // Before the first byte goes out rclone reads the whole file for the checksum stored with it, and it does not heed a stop
+    // while it reads: only ending its process ends that, which is why copies have an rclone of their own.
+    tokio::select! {
+        copied = run_job(copier.client(), cancel, reporter, Step::Uploading, method, params) => copied,
+        () = async {
+            cancel.cancelled().await;
+            tokio::time::sleep(STOP_PATIENCE).await;
+        } => {
+            backend.end_copier();
+            Ok(false)
+        }
+    }
 }
 
 /// The rc method and parameters that copy `local` into the vault as `name`.

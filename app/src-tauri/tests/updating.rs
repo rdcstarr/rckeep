@@ -2,7 +2,6 @@
 
 mod common;
 
-use serde_json::json;
 use tempfile::TempDir;
 
 use common::{S3Harness, ended, noise, request, started};
@@ -11,13 +10,9 @@ use common::{S3Harness, ended, noise, request, started};
 async fn the_lock_is_refused_while_a_transfer_is_queued_or_running_and_taken_when_idle() {
     let harness = S3Harness::start(false).await;
     let (backend, log, _) = started(&harness).await;
-    let client = backend.engine().await.unwrap().client().clone();
     let folder = TempDir::new().unwrap();
     std::fs::write(folder.path().join("big.bin"), noise(2_000_000, 9)).unwrap();
-    client
-        .call("core/bwlimit", json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    common::throttle(&backend, "1M").await;
 
     let running = backend
         .start_upload(request(folder.path(), "one", false, false))

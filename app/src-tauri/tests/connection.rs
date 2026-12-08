@@ -455,11 +455,7 @@ async fn saving_is_refused_while_a_transfer_runs_and_changes_nothing() {
     let remote_before = store_remote(backend).await;
     let folder = tempfile::TempDir::new().unwrap();
     std::fs::write(folder.path().join("big.bin"), common::noise(2_000_000, 1)).unwrap();
-    let client = backend.engine().await.unwrap().client().clone();
-    client
-        .call("core/bwlimit", serde_json::json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    common::throttle(backend, "1M").await;
     let id = backend
         .start_upload(common::request(folder.path(), "busy", false, false))
         .await

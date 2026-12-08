@@ -82,11 +82,7 @@ async fn logging_out_is_refused_while_a_transfer_runs_and_the_service_is_not_tol
         a,
         ..
     } = pair().await;
-    let client = a.backend.engine().await.unwrap().client().clone();
-    client
-        .call("core/bwlimit", serde_json::json!({ "rate": "1M" }))
-        .await
-        .unwrap();
+    super::common::throttle(&a.backend, "1M").await;
     let folder = TempDir::new().unwrap();
     std::fs::write(folder.path().join("big.bin"), noise(1_500_000, 8)).unwrap();
     let transfer = a
