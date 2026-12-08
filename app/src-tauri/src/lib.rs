@@ -11,6 +11,7 @@ pub mod convert;
 pub mod digest;
 pub mod download;
 pub mod engine;
+pub mod file_position;
 pub mod keys;
 pub mod legal;
 pub mod library;

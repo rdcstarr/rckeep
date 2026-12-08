@@ -1166,6 +1166,10 @@ pub async fn rename(
     // Before the first object is copied, so whatever interrupts the rename can be finished or undone later.
     let lost = Arc::new(Cancel::new());
     let held = Held::start(&client, pending, backend.rhythm, &lost).await?;
+    // A replacing upload moves its new archive into place with this too, as the last step of its own plan.
+    if reporter.kind() == TransferKind::Rename {
+        reporter.plan(&[(Step::Moving, 1)], manifest.size);
+    }
     reporter.progress(Step::Moving, 0, manifest.size, None);
     // Two Macs that began at the same moment both wrote the marker: the one that did not write it last gives way.
     ensure_live(&held).await?;

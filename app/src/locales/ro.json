@@ -158,6 +158,7 @@
     "label": "Transferuri",
     "step": {
       "queued": "În așteptare",
+      "preparing": "Se pregătește",
       "zipping": "Se face zip-ul",
       "uploading": "Se încarcă",
       "verifying": "Se verifică",
@@ -178,6 +179,7 @@
     "failedWith": "Eșuat: {{error}}",
     "timeLeft": "{{time}} rămase",
     "cancel": "Anulează",
+    "cancelling": "Se anulează…",
     "unzip": {
       "title": "Dezarhivezi „{{name}}”?",
       "description": "Această arhivă este un zip. O dezarhivezi lângă fișierul descărcat?",
@@ -189,6 +191,7 @@
     "clear": "Șterge lista",
     "convertStep": {
       "queued": "Conversie în așteptare",
+      "preparing": "Se convertește: se pregătește",
       "downloading": "Se convertește: se descarcă",
       "zipping": "Se convertește: se arhivează",
       "unpacking": "Se convertește: se despachetează",

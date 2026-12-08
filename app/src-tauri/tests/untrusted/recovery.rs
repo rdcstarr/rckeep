@@ -52,7 +52,7 @@ async fn a_record_of_a_rename_whose_names_are_not_archive_names_runs_and_touches
             "{from} -> {to} does not count"
         );
         backend
-            .cryptcheck(source.path(), "kept", Kind::Folder)
+            .cryptcheck(source.path(), "kept", Kind::Folder, |_| {})
             .await
             .unwrap();
         library::delete_file_in_manifest_dir(&client, &format!(".pending-rename-{file}.json"))

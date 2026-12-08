@@ -37,6 +37,13 @@ test("opened during an upload: the headline names its step and time left, and it
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
 });
 
+test("opened while a transfer is being cancelled: the headline says Cancelling with no time left", async () => {
+  openPanel({ transfers: () => [running({ cancelling: true })] });
+  render(<MenuBarPanel />);
+
+  expect(await screen.findByRole("heading", { name: "Cancelling…" })).toBeTruthy();
+});
+
 test("running transfers come first, then waiting ones, then finished ones, the latest first", async () => {
   openPanel({
     transfers: () => [

@@ -97,6 +97,10 @@ pub async fn download(
         }
         Kind::File => Place::File(part_in(destination).map_err(|error| error.to_string())?),
     };
+    reporter.plan(
+        &[(Step::Downloading, 1), (Step::Verifying, 1)],
+        manifest.size,
+    );
     reporter.progress(Step::Downloading, 0, manifest.size, None);
     let at = place.path();
     let (method, params) = match manifest.kind {
@@ -120,7 +124,11 @@ pub async fn download(
         return copied.map(|_| Ended::Cancelled);
     }
     reporter.progress(Step::Verifying, 0, manifest.size, None);
-    let compared = digest::matches(at, &manifest, false, cancel).await;
+    let (hashing, size) = (reporter.clone(), manifest.size);
+    let compared = digest::matches(at, &manifest, false, cancel, move |done| {
+        hashing.progress_throttled(Step::Verifying, done, size);
+    })
+    .await;
     if compared == Ok(None) {
         place.remove();
         return Ok(Ended::Cancelled);
@@ -233,6 +241,9 @@ pub async fn unpack(
         .ok_or("the zip has no name")?
         .to_string_lossy()
         .into_owned();
+    // The size only weighs the transfer against others; a zip that is not there fails below.
+    let size = std::fs::metadata(path).map_or(0, |metadata| metadata.len());
+    reporter.plan(&[(Step::Unpacking, 1)], size);
     let room = (backend.free_space)(directory).map_err(|error| error.to_string())?;
     let made = Made::new(directory, &stem).map_err(|error| error.to_string())?;
     let (archive, folder, reporter, cancel) = (

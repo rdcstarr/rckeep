@@ -112,6 +112,8 @@ async fn renaming_a_folder_and_a_file_moves_them_whole_and_keeps_their_dates() {
         [Step::Queued, Step::Moving, Step::Done],
         "{events:?}"
     );
+    let size = before.iter().find(|archive| archive.name == "facturi-2022");
+    common::assert_fills_once(&events, size.unwrap().size);
     assert_eq!(events[0].kind, TransferKind::Rename);
     let id = backend
         .start_rename("report.pdf".into(), "raport.pdf".into())
@@ -139,11 +141,11 @@ async fn renaming_a_folder_and_a_file_moves_them_whole_and_keeps_their_dates() {
         );
     }
     backend
-        .cryptcheck(folder.path(), "facturi-2022-firma", Kind::Folder)
+        .cryptcheck(folder.path(), "facturi-2022-firma", Kind::Folder, |_| {})
         .await
         .unwrap();
     backend
-        .cryptcheck(&file, "raport.pdf", Kind::File)
+        .cryptcheck(&file, "raport.pdf", Kind::File, |_| {})
         .await
         .unwrap();
     // The old names hold nothing any more.
@@ -241,7 +243,7 @@ async fn a_cancelled_rename_leaves_the_archive_listed_and_whole_under_its_old_na
     assert_eq!(events.last().unwrap().step, Step::Cancelled, "{events:?}");
     assert_eq!(backend.list_archives().await.unwrap(), before);
     backend
-        .cryptcheck(folder.path(), "archive", Kind::Folder)
+        .cryptcheck(folder.path(), "archive", Kind::Folder, |_| {})
         .await
         .unwrap();
     let client = backend.engine().await.unwrap().client().clone();
@@ -286,7 +288,7 @@ async fn restoring_a_half_moved_folder_puts_every_object_back() {
         .unwrap();
     assert!(
         backend
-            .cryptcheck(folder.path(), "whole", Kind::Folder)
+            .cryptcheck(folder.path(), "whole", Kind::Folder, |_| {})
             .await
             .is_err()
     );
@@ -296,7 +298,7 @@ async fn restoring_a_half_moved_folder_puts_every_object_back() {
         .unwrap();
 
     backend
-        .cryptcheck(folder.path(), "whole", Kind::Folder)
+        .cryptcheck(folder.path(), "whole", Kind::Folder, |_| {})
         .await
         .unwrap();
     let left = client
@@ -326,6 +328,7 @@ async fn a_zip_converts_to_a_folder_with_every_entry_and_the_zip_is_removed() {
     let zip = source.path().join("photos.zip");
     zip_of_tree(&zip);
     upload(&backend, &log, request(&zip, "photos.zip", false, false)).await;
+    let size = backend.list_archives().await.unwrap()[0].size;
 
     let id = backend.start_convert("photos.zip".into()).await.unwrap();
     let events = ended(&log, &id).await;
@@ -342,6 +345,7 @@ async fn a_zip_converts_to_a_folder_with_every_entry_and_the_zip_is_removed() {
         ],
         "{events:?}"
     );
+    common::assert_fills_once(&events, size);
     assert_eq!(events[0].kind, TransferKind::Convert);
 
     let archives = backend.list_archives().await.unwrap();
@@ -381,6 +385,8 @@ async fn a_folder_and_a_single_file_convert_to_zips_that_hold_the_same_bytes() {
     std::fs::write(&file, noise(250_000, 7)).unwrap();
     upload(&backend, &log, request(folder.path(), "tree", false, false)).await;
     upload(&backend, &log, request(&file, "report.pdf", false, false)).await;
+    let listed_before = backend.list_archives().await.unwrap();
+    let size = listed_before.iter().find(|archive| archive.name == "tree");
 
     let id = backend.start_convert("tree".into()).await.unwrap();
     let events = ended(&log, &id).await;
@@ -391,12 +397,14 @@ async fn a_folder_and_a_single_file_convert_to_zips_that_hold_the_same_bytes() {
             Step::Downloading,
             Step::Verifying,
             Step::Zipping,
+            Step::Preparing,
             Step::Uploading,
             Step::Verifying,
             Step::Done
         ],
         "{events:?}"
     );
+    common::assert_fills_once(&events, size.unwrap().size);
     let id = backend.start_convert("report.pdf".into()).await.unwrap();
     assert_eq!(ended(&log, &id).await.last().unwrap().step, Step::Done);
 
@@ -465,7 +473,7 @@ async fn a_file_that_is_not_a_zip_is_refused_before_anything_is_queued_or_writte
     assert_eq!(backend.list_archives().await.unwrap(), listed_before);
     assert_eq!(stored(&harness), files_before);
     backend
-        .cryptcheck(&broken, "broken.zip", Kind::File)
+        .cryptcheck(&broken, "broken.zip", Kind::File, |_| {})
         .await
         .unwrap();
     assert_eq!(convert_temps(), before_temps);
@@ -479,6 +487,7 @@ async fn a_converted_copy_that_does_not_verify_is_removed_and_the_original_stays
     let (secrets, _, _) = ready(&harness, "shelf").await;
     // When verification starts, one stored byte of the new copy (a file the original did not have) changes.
     let known: Arc<std::sync::Mutex<BTreeSet<PathBuf>>> = Arc::default();
+    let damaged = std::sync::atomic::AtomicBool::new(false);
     let (backend, log) = backend_logging(&secrets, Awake::none(), {
         let known = known.clone();
         move |event| {
@@ -490,6 +499,10 @@ async fn a_converted_copy_that_does_not_verify_is_removed_and_the_original_stays
                     .max_by_key(|path| std::fs::metadata(path).unwrap().len());
                 // What was downloaded is verified first, before there is a new copy.
                 let Some(fresh) = fresh else { return };
+                // Once: the check reports its progress many times over.
+                if damaged.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
                 let mut bytes = std::fs::read(&fresh).unwrap();
                 bytes[100] ^= 0xff;
                 std::fs::write(&fresh, bytes).unwrap();
@@ -518,7 +531,7 @@ async fn a_converted_copy_that_does_not_verify_is_removed_and_the_original_stays
         "the half-uploaded target was deleted"
     );
     backend
-        .cryptcheck(folder.path(), "tree", Kind::Folder)
+        .cryptcheck(folder.path(), "tree", Kind::Folder, |_| {})
         .await
         .unwrap();
 }
@@ -700,7 +713,7 @@ async fn an_archive_that_an_upload_holds_is_not_deleted_until_the_upload_ends() 
     common::throttle(&backend, "off").await;
     assert_eq!(events.last().unwrap().step, Step::Done, "{events:?}");
     backend
-        .cryptcheck(folder.path(), "tree", Kind::Folder)
+        .cryptcheck(folder.path(), "tree", Kind::Folder, |_| {})
         .await
         .unwrap();
     backend.delete_archive("tree".into()).await.unwrap();
@@ -729,7 +742,7 @@ async fn an_archive_that_a_conversion_holds_is_not_deleted_under_either_name() {
 
     assert_eq!(listed(&backend).await, ["tree"]);
     backend
-        .cryptcheck(folder.path(), "tree", Kind::Folder)
+        .cryptcheck(folder.path(), "tree", Kind::Folder, |_| {})
         .await
         .unwrap();
     backend.delete_archive("tree".into()).await.unwrap();

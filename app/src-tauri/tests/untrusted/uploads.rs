@@ -1069,7 +1069,8 @@ async fn the_macs_own_files_that_appear_change_or_go_do_not_fail_an_upload_and_i
             assert_eq!(last.step, Step::Done, "{case}: {last:?}");
             let saved = std::path::PathBuf::from(last.saved_to.unwrap());
             for exactly in [false, true] {
-                let compared = digest::matches(&saved, &manifest, exactly, &Arc::default()).await;
+                let compared =
+                    digest::matches(&saved, &manifest, exactly, &Arc::default(), |_| {}).await;
                 assert_eq!(compared, Ok(Some(true)), "{case} exactly {exactly}");
             }
             // To a zip and back to a folder: the second unpacks into the conversion's own folder.

@@ -158,6 +158,7 @@
     "label": "Transfers",
     "step": {
       "queued": "Waiting",
+      "preparing": "Preparing",
       "zipping": "Making the zip",
       "uploading": "Uploading",
       "verifying": "Verifying",
@@ -178,6 +179,7 @@
     "failedWith": "Failed: {{error}}",
     "timeLeft": "{{time}} left",
     "cancel": "Cancel",
+    "cancelling": "Cancelling…",
     "unzip": {
       "title": "Unpack “{{name}}”?",
       "description": "This archive is a zip. Unpack it next to the downloaded file?",
@@ -189,6 +191,7 @@
     "clear": "Clear list",
     "convertStep": {
       "queued": "Waiting to convert",
+      "preparing": "Converting: preparing",
       "downloading": "Converting: downloading",
       "zipping": "Converting: zipping",
       "unpacking": "Converting: unpacking",

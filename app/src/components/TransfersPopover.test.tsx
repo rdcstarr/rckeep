@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import TransfersPopover from "@/components/TransfersPopover";
 import type { TransferProgress } from "@/lib/api";
@@ -13,6 +13,10 @@ function transfer(overrides: Partial<TransferProgress>): TransferProgress {
     step: "uploading",
     bytes: 0,
     totalBytes: 100,
+    percent: 0,
+    measured: true,
+    cancelling: false,
+    size: 100,
     etaSeconds: null,
     error: null,
     savedTo: null,
@@ -28,25 +32,66 @@ function open(transfers: TransferProgress[], onClear = () => {}) {
 }
 
 test("a running transfer shows its sizes, time left and a progress bar", () => {
-  open([transfer({ bytes: 1_200_000_000, totalBytes: 4_800_000_000, etaSeconds: 3360 })]);
+  open([transfer({ bytes: 1_200_000_000, totalBytes: 4_800_000_000, percent: 25, etaSeconds: 3360 })]);
 
   expect(screen.getByText("taxes-2024")).toBeTruthy();
   expect(screen.getByText("1.2 GB of 4.8 GB — 56 min left")).toBeTruthy();
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
 });
 
-test("the check keeps the bar full instead of emptying it, in the row and in the toolbar ring", () => {
-  open([transfer({ step: "verifying", bytes: 0, totalBytes: 4_800_000_000 })]);
-
-  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");
+/** The toolbar ring's filled share, 0 to 100, read off its dash offset. */
+function ringPercent(): number {
   const ring = screen.getByRole("button", { name: "Transfers" }).querySelectorAll("circle")[1];
-  expect(Number(ring.getAttribute("stroke-dashoffset"))).toBe(0);
+  return Math.round((1 - Number(ring.getAttribute("stroke-dashoffset")) / Number(ring.getAttribute("stroke-dasharray"))) * 100);
+}
+
+test("the bar is the same element and does not go back when the transfer moves from uploading to verifying", () => {
+  const { rerender } = open([transfer({ step: "uploading", percent: 50 })]);
+  const bar = screen.getByRole("progressbar");
+  expect(bar.getAttribute("aria-valuenow")).toBe("50");
+
+  rerender(<TransfersPopover transfers={[transfer({ step: "verifying", percent: 50, measured: false })]} open onOpenChange={() => {}} onClear={() => {}} />);
+
+  expect(screen.getByRole("progressbar")).toBe(bar);
+  expect(bar.getAttribute("aria-valuenow")).toBe("50");
+});
+
+test("a pass without a reading pulses the bar and a measured one does not", () => {
+  const { rerender } = open([transfer({ step: "verifying", percent: 60, measured: false })]);
+  expect(screen.getByRole("progressbar").className).toContain("motion-safe:animate-pulse");
+
+  rerender(<TransfersPopover transfers={[transfer({ step: "verifying", percent: 70, measured: true })]} open onOpenChange={() => {}} onClear={() => {}} />);
+  expect(screen.getByRole("progressbar").className).not.toContain("animate-pulse");
+});
+
+test("the ring weights each running transfer by its size, and a waiting one adds nothing", () => {
+  open([
+    transfer({ id: "big", percent: 50, size: 40_000_000_000 }),
+    transfer({ id: "small", percent: 25, size: 10_000_000_000 }),
+    transfer({ id: "waiting", step: "queued", percent: 0, size: 50_000_000_000 }),
+  ]);
+
+  expect(ringPercent()).toBe(45);
+});
+
+test("there is no ring while every transfer waits", () => {
+  open([transfer({ step: "queued", percent: 0 })]);
+
+  expect(screen.getByRole("button", { name: "Transfers" }).querySelectorAll("circle")).toHaveLength(0);
 });
 
 test("a waiting transfer shows an empty bar", () => {
   open([transfer({ step: "queued", bytes: 0, totalBytes: 0 })]);
 
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("0");
+});
+
+test("a transfer that is preparing says so, and so does a conversion", () => {
+  const { rerender } = open([transfer({ step: "preparing" })]);
+  expect(screen.getByText("Preparing")).toBeTruthy();
+
+  rerender(<TransfersPopover transfers={[transfer({ kind: "convert", step: "preparing" })]} open onOpenChange={() => {}} onClear={() => {}} />);
+  expect(screen.getByText("Converting: preparing")).toBeTruthy();
 });
 
 test("a verified upload says so", () => {
@@ -70,6 +115,38 @@ test("the stop button cancels the running transfer", () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
   expect(calls.find((call) => call.command === "cancel_transfer")?.args).toEqual({ id: "abc" });
+});
+
+test("a transfer being cancelled says so, greys and pulses its bar and cannot be stopped again", () => {
+  open([transfer({ bytes: 10, percent: 40, cancelling: true })]);
+
+  expect(screen.getByText("Cancelling…")).toBeTruthy();
+  expect(screen.queryByText("Uploading")).toBeNull();
+  expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+  const bar = screen.getByRole("progressbar");
+  expect(bar.getAttribute("aria-valuenow")).toBe("40");
+  expect(bar.className).toContain("motion-safe:animate-pulse");
+  expect(bar.querySelector("[data-slot=progress-indicator]")?.className).toContain("bg-muted-foreground");
+});
+
+test("pressing the stop button disables it, and only the backend's event says Cancelling", async () => {
+  const cancelled = vi.fn(() => null);
+  mockBackend({ cancel_transfer: cancelled });
+  open([transfer({ id: "abc", bytes: 10 })]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(cancelled).toHaveBeenCalled());
+  expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+  // A transfer past the point where a cancel is heeded never says so, so the press alone does not either.
+  expect(screen.queryByText("Cancelling…")).toBeNull();
+});
+
+test("a finished cancelled transfer says Cancelled even if its event still says cancelling", () => {
+  open([transfer({ step: "cancelled", cancelling: true })]);
+
+  expect(screen.getByText("Cancelled")).toBeTruthy();
+  expect(screen.queryByText("Cancelling…")).toBeNull();
 });
 
 test("Clear list appears once something finished and clears it", () => {

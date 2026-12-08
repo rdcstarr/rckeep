@@ -814,11 +814,18 @@ impl Backend {
         Ok(JoinResult::Mismatch)
     }
 
-    /// Verifies that the local `local` matches the archive `name` in the vault, without downloading it.
+    /// Verifies that the local `local` matches the archive `name` in the vault, without downloading it; of a file, `progress` hears how far
+    /// the check has read into it.
     ///
     /// A file archive is compared through a symlink named like the archive, because it is stored under
     /// another name than the original's.
-    pub async fn cryptcheck(&self, local: &Path, name: &str, kind: Kind) -> Result<(), String> {
+    pub async fn cryptcheck(
+        &self,
+        local: &Path,
+        name: &str,
+        kind: Kind,
+        progress: impl FnMut(Option<u64>),
+    ) -> Result<(), String> {
         let engine = self.engine().await?;
         let stored = self.secrets.storage()?.ok_or("no connection")?;
         let recovery = stored.recovery.ok_or("the archive is not open")?;
@@ -836,6 +843,8 @@ impl Backend {
                 local,
                 &format!("{VAULT}:{name}"),
                 None,
+                None,
+                progress,
             )
             .await;
         }
@@ -843,7 +852,7 @@ impl Backend {
             .work_folder("check-")
             .map_err(|error| error.to_string())?;
         let original = std::fs::canonicalize(local).map_err(|error| error.to_string())?;
-        std::os::unix::fs::symlink(original, folder.path().join(name))
+        std::os::unix::fs::symlink(&original, folder.path().join(name))
             .map_err(|error| error.to_string())?;
         check::cryptcheck(
             engine.binary(),
@@ -851,6 +860,8 @@ impl Backend {
             folder.path(),
             &format!("{VAULT}:"),
             Some(name),
+            Some(&original),
+            progress,
         )
         .await
     }

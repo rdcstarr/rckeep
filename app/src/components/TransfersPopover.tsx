@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button";
 import ToolbarGroup from "@/components/ToolbarGroup";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import TransferRow from "@/components/TransferRow";
-import { isFinished, type TransferProgress } from "@/lib/api";
-import { percentOf } from "@/lib/format";
+import { isFinished, overallPercent, type TransferProgress } from "@/lib/api";
 
 interface Props {
   transfers: TransferProgress[];
@@ -15,19 +14,10 @@ interface Props {
   onClear: () => void;
 }
 
-/** The bytes a bar shows as done: the check reads everything again without counting, so it keeps the bar full instead of emptying it. */
-function shownBytes(transfer: TransferProgress): number {
-  return transfer.step === "verifying" ? transfer.totalBytes : transfer.bytes;
-}
-
 /** The toolbar's Transfers button, with a progress ring, and the Safari-style popover it opens under itself. */
 export default function TransfersPopover({ transfers, open, onOpenChange, onClear }: Props) {
   const { t } = useTranslation();
-  const running = transfers.filter((transfer) => !isFinished(transfer.step));
-  const overall = percentOf(
-    running.reduce((sum, transfer) => sum + shownBytes(transfer), 0),
-    running.reduce((sum, transfer) => sum + transfer.totalBytes, 0),
-  );
+  const overall = overallPercent(transfers);
 
   if (transfers.length === 0) return null;
 

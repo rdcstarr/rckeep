@@ -169,9 +169,12 @@ replacing the check button, or a red error line).
 Safari's downloads popover: a 320px popover under the toolbar button (opens by itself when a transfer is
 queued, closes on an outside click and when the window loses focus or is closed). Each row has a 32px icon, the name, a 4px accent bar, a 11px
 status line ("12.4 GB of 482 GB — 56 min left", "Uploaded and verified" with a green check, or the
-error in red) and a small circular stop button. "Clear list" at the bottom once anything has finished. The bar
-never slides back: a waiting transfer shows it empty, each step that moves data starts its own, and the check,
-which has no byte count, keeps it full and gently pulsing, as the toolbar ring does.
+error in red) and a small circular stop button. "Clear list" at the bottom once anything has finished. Each transfer
+has one bar that fills once, from empty to full, across all its steps and never slides back: a waiting transfer shows
+it empty, and it pulses gently only while a pass gives no reading of how far it has got. While a transfer is being
+cancelled its status line says "Cancelling…" and its bar turns grey (`muted-foreground`) and pulses at the percent it
+had, until the row says it was cancelled. The toolbar ring is the same progress of every running transfer, weighted
+by size.
 
 ## Menu bar panel
 

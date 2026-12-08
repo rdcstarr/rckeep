@@ -4,6 +4,7 @@ mod common;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use rckeep_lib::awake::Awake;
@@ -64,8 +65,15 @@ async fn a_file_upload_is_verified_listed_and_leaves_the_original_alone() {
 
     assert_eq!(
         steps(&events),
-        [Step::Queued, Step::Uploading, Step::Verifying, Step::Done]
+        [
+            Step::Queued,
+            Step::Preparing,
+            Step::Uploading,
+            Step::Verifying,
+            Step::Done
+        ]
     );
+    common::assert_fills_once(&events, 300_000);
     let done = events.last().unwrap();
     assert_eq!(
         (
@@ -89,7 +97,7 @@ async fn a_file_upload_is_verified_listed_and_leaves_the_original_alone() {
         )
     );
     backend
-        .cryptcheck(&original, "report-final.pdf", Kind::File)
+        .cryptcheck(&original, "report-final.pdf", Kind::File, |_| {})
         .await
         .unwrap();
 }
@@ -105,7 +113,12 @@ async fn a_folder_upload_is_verified_and_listed_as_a_folder() {
         request(folder.path(), "projects", false, false),
     )
     .await;
-    assert_eq!(steps(&events).last(), Some(&Step::Done), "{events:?}");
+    assert_eq!(
+        steps(&events),
+        [Step::Queued, Step::Uploading, Step::Verifying, Step::Done],
+        "nothing is read ahead of sending a folder"
+    );
+    common::assert_fills_once(&events, 200_000 + 5 + 5);
     let listed = backend.list_archives().await.unwrap();
     assert_eq!(
         (listed[0].kind, listed[0].size),
@@ -135,11 +148,13 @@ async fn a_zipped_folder_is_stored_as_a_zip_and_its_temporary_file_is_removed() 
         [
             Step::Queued,
             Step::Zipping,
+            Step::Preparing,
             Step::Uploading,
             Step::Verifying,
             Step::Done
         ]
     );
+    common::assert_fills_once(&events, 200_000 + 5 + 5);
     let listed = backend.list_archives().await.unwrap();
     assert_eq!(
         (listed[0].name.as_str(), listed[0].kind),
@@ -166,9 +181,10 @@ async fn a_stored_copy_that_does_not_match_fails_the_upload_and_leaves_nothing()
     let harness = S3Harness::start(false).await;
     let bucket = harness.create_bucket("shelf");
     let (secrets, _, _) = ready(&harness, "shelf").await;
-    // Between the copy and the check, one stored byte changes.
+    // Between the copy and the check, one stored byte changes, once: the check reports its progress many times over.
+    let once = AtomicBool::new(true);
     let (backend, log) = backend_logging(&secrets, Awake::none(), move |event| {
-        if event.step == Step::Verifying {
+        if event.step == Step::Verifying && once.swap(false, Ordering::SeqCst) {
             let stored = files_under(&bucket.join("vault"))
                 .into_iter()
                 .max_by_key(|path| std::fs::metadata(path).unwrap().len())
@@ -257,25 +273,51 @@ async fn cancelling_an_upload_while_rclone_reads_its_file_before_sending_ends_it
         .start_upload(request(&file, "huge.zip", false, false))
         .await
         .unwrap();
-    for _ in 0..200 {
+    // Until the read is seen going forward: then rclone is in the middle of it.
+    let read = |event: &TransferProgress| {
+        event.step == Step::Preparing && event.measured && event.bytes > 0
+    };
+    for _ in 0..400 {
         if log
             .lock()
             .unwrap()
             .iter()
-            .any(|event| event.step == Step::Uploading)
+            .filter(|event| read(event))
+            .count()
+            >= 2
         {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    tokio::time::sleep(Duration::from_secs(2)).await;
     let cancelled_at = std::time::Instant::now();
     backend.cancel_transfer(&id);
     let events = common::ended_within(&log, &id, 120).await;
     let took = cancelled_at.elapsed();
 
+    let prepared: Vec<_> = events.iter().filter(|event| read(event)).collect();
+    assert!(prepared.len() >= 2, "{events:?}");
+    assert!(
+        prepared
+            .windows(2)
+            .all(|pair| pair[0].bytes <= pair[1].bytes && pair[0].percent <= pair[1].percent)
+    );
+    assert!(
+        prepared
+            .iter()
+            .all(|event| event.percent < 25 && event.size == 32 << 30)
+    );
+    assert!(
+        events.iter().all(|event| event.step != Step::Uploading),
+        "cancelled before the first byte went out"
+    );
+    // The row says it is stopping at once, from where it was, and so does every event until the end.
+    let asked = events.iter().position(|event| event.cancelling).unwrap();
+    assert_eq!(events[asked].step, Step::Preparing);
+    assert!(events[asked..].iter().all(|event| event.cancelling));
     assert_eq!(events.last().unwrap().step, Step::Cancelled);
-    assert!(took < Duration::from_secs(10), "the cancel took {took:?}");
+    // rclone heeds no stop while it reads for the checksum, so its process is ended a second after the cancel, not five.
+    assert!(took < Duration::from_secs(3), "the cancel took {took:?}");
     assert!(backend.list_archives().await.unwrap().is_empty());
     assert_eq!(std::fs::metadata(&file).unwrap().len(), 32 << 30);
 }
@@ -414,10 +456,20 @@ async fn replacing_leaves_the_archive_equal_to_the_new_original_with_no_stale_fi
         request(folder.path(), "projects", false, true),
     )
     .await;
-    assert_eq!(events.last().unwrap().step, Step::Done, "{events:?}");
+    assert_eq!(
+        steps(&events),
+        [
+            Step::Queued,
+            Step::Uploading,
+            Step::Verifying,
+            Step::Moving,
+            Step::Done
+        ]
+    );
+    common::assert_fills_once(&events, 7 + 5 + 5);
 
     backend
-        .cryptcheck(folder.path(), "projects", Kind::Folder)
+        .cryptcheck(folder.path(), "projects", Kind::Folder, |_| {})
         .await
         .unwrap();
     let client = backend.engine().await.unwrap().client().clone();
@@ -450,12 +502,14 @@ async fn a_failed_replace_keeps_the_old_archive_whole_and_stores_nothing_of_the_
     let (secrets, _, _) = ready(&harness, "shelf").await;
     // Once armed, the files the vault held before the replacement began.
     let known: Arc<std::sync::Mutex<Option<Vec<PathBuf>>>> = Arc::default();
+    let once = AtomicBool::new(true);
     let (backend, log) = backend_logging(&secrets, Awake::none(), {
         let (known, vault) = (known.clone(), bucket.join("vault"));
         move |event| {
             let known = known.lock().unwrap();
             if event.step == Step::Verifying
                 && let Some(known) = known.as_ref()
+                && once.swap(false, Ordering::SeqCst)
             {
                 let stored = files_under(&vault)
                     .into_iter()
@@ -495,7 +549,7 @@ async fn a_failed_replace_keeps_the_old_archive_whole_and_stores_nothing_of_the_
         "the old manifest is still the one listed"
     );
     backend
-        .cryptcheck(folder.path(), "projects", Kind::Folder)
+        .cryptcheck(folder.path(), "projects", Kind::Folder, |_| {})
         .await
         .unwrap();
     let mut left = files_under(&bucket.join("vault"));
@@ -544,6 +598,17 @@ async fn downloads_are_identical_and_never_overwrite_anything() {
                 (Step::Done, None),
                 "{events:?}"
             );
+            assert_eq!(
+                steps(&events),
+                [Step::Queued, Step::Downloading, Step::Verifying, Step::Done]
+            );
+            let listed = backend.list_archives().await.unwrap();
+            let size = listed
+                .iter()
+                .find(|archive| archive.name == name)
+                .unwrap()
+                .size;
+            common::assert_fills_once(&events, size);
             PathBuf::from(last.saved_to.unwrap())
         }
     };
@@ -593,6 +658,7 @@ async fn downloads_are_identical_and_never_overwrite_anything() {
             (Step::Done, "bundle.zip"),
             "{events:?}"
         );
+        common::assert_fills_once(&events, std::fs::metadata(&zip).unwrap().len());
         assert_eq!(PathBuf::from(last.saved_to.clone().unwrap()), expected);
         assert_same_tree(folder.path(), &expected);
     }
@@ -798,14 +864,18 @@ async fn progress_events_have_the_shape_the_frontend_reads() {
         keys,
         [
             "bytes",
+            "cancelling",
             "error",
             "etaSeconds",
             "finishedAt",
             "id",
             "kind",
+            "measured",
             "name",
+            "percent",
             "savedTo",
             "seq",
+            "size",
             "step",
             "totalBytes"
         ]
@@ -844,7 +914,7 @@ async fn one_name_cannot_be_queued_twice_and_the_first_archive_survives() {
     assert_eq!(ended(&log, &first).await.last().unwrap().step, Step::Done);
 
     backend
-        .cryptcheck(folder.path(), "dup", Kind::Folder)
+        .cryptcheck(folder.path(), "dup", Kind::Folder, |_| {})
         .await
         .unwrap();
     assert_eq!(backend.list_archives().await.unwrap().len(), 1);
@@ -867,7 +937,7 @@ async fn one_name_cannot_be_queued_twice_and_the_first_archive_survives() {
     backend.cancel_transfer(&blocker);
     ended(&log, &blocker).await;
     backend
-        .cryptcheck(folder.path(), "dup", Kind::Folder)
+        .cryptcheck(folder.path(), "dup", Kind::Folder, |_| {})
         .await
         .unwrap();
 }
@@ -907,7 +977,7 @@ async fn a_name_taken_by_another_mac_while_queued_fails_the_upload_without_touch
         (Step::Failed, Some("name exists"))
     );
     backend
-        .cryptcheck(theirs.path(), "taken", Kind::Folder)
+        .cryptcheck(theirs.path(), "taken", Kind::Folder, |_| {})
         .await
         .unwrap();
     let listed = backend.list_archives().await.unwrap();

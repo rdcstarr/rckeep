@@ -98,7 +98,7 @@ async fn a_failed_move_back_is_reported_and_deletes_nothing() {
         .await
         .unwrap();
     backend
-        .cryptcheck(folder.path(), "whole", Kind::Folder)
+        .cryptcheck(folder.path(), "whole", Kind::Folder, |_| {})
         .await
         .unwrap();
     assert_eq!(files_in(&client, "vault:half").await, 0);
@@ -227,7 +227,7 @@ async fn a_folder_archive_keeps_its_symlinks_through_upload_download_and_both_co
     )
     .await;
     backend
-        .cryptcheck(folder.path(), "linked", Kind::Folder)
+        .cryptcheck(folder.path(), "linked", Kind::Folder, |_| {})
         .await
         .unwrap();
 
@@ -285,7 +285,7 @@ async fn a_folder_archive_keeps_its_symlinks_through_upload_download_and_both_co
     let id = backend.start_convert("linked.zip".into()).await.unwrap();
     assert_eq!(ended(&log, &id).await.last().unwrap().step, Step::Done);
     backend
-        .cryptcheck(folder.path(), "linked", Kind::Folder)
+        .cryptcheck(folder.path(), "linked", Kind::Folder, |_| {})
         .await
         .unwrap();
     let again = TempDir::new().unwrap();
@@ -398,7 +398,7 @@ async fn a_rename_interrupted_going_forward_is_finished_at_the_next_listing() {
         .collect();
     assert_eq!(names, ["half"]);
     relaunched
-        .cryptcheck(folder.path(), "half", Kind::Folder)
+        .cryptcheck(folder.path(), "half", Kind::Folder, |_| {})
         .await
         .unwrap();
     let client = relaunched.engine().await.unwrap().client().clone();
@@ -457,7 +457,7 @@ async fn a_rename_interrupted_while_rolling_back_is_rolled_back_at_the_next_list
 
     assert_eq!(names, ["whole"]);
     relaunched
-        .cryptcheck(folder.path(), "whole", Kind::Folder)
+        .cryptcheck(folder.path(), "whole", Kind::Folder, |_| {})
         .await
         .unwrap();
     let client = relaunched.engine().await.unwrap().client().clone();
@@ -519,7 +519,7 @@ async fn quitting_waits_for_a_rename_however_long_it_takes() {
         ["whole"]
     );
     backend
-        .cryptcheck(folder.path(), "whole", Kind::Folder)
+        .cryptcheck(folder.path(), "whole", Kind::Folder, |_| {})
         .await
         .unwrap();
 }
@@ -607,7 +607,7 @@ async fn the_same_marker_with_a_stale_heartbeat_is_recovered() {
 
     assert_eq!(names, ["half"]);
     mac_b
-        .cryptcheck(folder.path(), "half", Kind::Folder)
+        .cryptcheck(folder.path(), "half", Kind::Folder, |_| {})
         .await
         .unwrap();
     assert!(markers(&client).await.is_empty());
@@ -740,7 +740,7 @@ async fn a_marker_left_by_a_failed_rollback_survives_a_later_rename_and_is_recov
     names.sort();
     assert_eq!(names, ["other-2", "whole"]);
     backend
-        .cryptcheck(folder.path(), "whole", Kind::Folder)
+        .cryptcheck(folder.path(), "whole", Kind::Folder, |_| {})
         .await
         .unwrap();
     assert!(markers(&client).await.is_empty());

@@ -35,7 +35,12 @@ async fn no_rclone_config_and_no_secret_reach_the_disk() {
         .await
         .unwrap();
     backend
-        .cryptcheck(source.path(), "x", rckeep_lib::library::Kind::Folder)
+        .cryptcheck(
+            source.path(),
+            "x",
+            rckeep_lib::library::Kind::Folder,
+            |_| {},
+        )
         .await
         .unwrap();
 

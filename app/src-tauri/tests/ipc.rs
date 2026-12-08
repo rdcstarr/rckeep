@@ -345,19 +345,24 @@ async fn every_command_answers_in_the_shape_api_ts_expects() {
             keys(&events[0]),
             [
                 "bytes",
+                "cancelling",
                 "error",
                 "etaSeconds",
                 "finishedAt",
                 "id",
                 "kind",
+                "measured",
                 "name",
+                "percent",
                 "savedTo",
                 "seq",
+                "size",
                 "step",
                 "totalBytes"
             ]
         );
         assert_eq!(events.last().unwrap()["step"], "done", "{events:?}");
+        assert_eq!(events.last().unwrap()["percent"], 100);
         assert_eq!(events.last().unwrap()["kind"], "upload");
     }
     let listed = ipc.call("list_archives", json!({})).await.unwrap();
@@ -725,6 +730,10 @@ async fn the_transfer_list_commands_answer_with_the_stamped_list_and_announce_a_
             step,
             bytes: 1,
             total_bytes: 2,
+            percent: 50,
+            measured: true,
+            cancelling: false,
+            size: 2,
             eta_seconds: None,
             error: None,
             saved_to: None,

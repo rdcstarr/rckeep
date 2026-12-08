@@ -247,7 +247,9 @@ async fn a_folder_and_a_multipart_file_upload_verify_and_delete_cleanly() {
         println!("{name}: {:?} {:?}", last.step, last.error);
         outcome.push((last.step, last.error.clone()));
     }
-    let verified = backend.cryptcheck(&big, "big.bin", Kind::File).await;
+    let verified = backend
+        .cryptcheck(&big, "big.bin", Kind::File, |_| {})
+        .await;
     let listed = backend.list_archives().await.unwrap();
     for archive in &listed {
         backend.delete_archive(archive.name.clone()).await.unwrap();
@@ -268,6 +270,65 @@ async fn a_folder_and_a_multipart_file_upload_verify_and_delete_cleanly() {
         bucket_listing["list"].as_array().unwrap().len(),
         0,
         "{bucket_listing}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs the Garage test bucket"]
+async fn a_large_upload_shows_its_preparation_and_both_reads_of_its_check_on_one_bar() {
+    let _turn = BUCKET_TURN.lock().await;
+    use rckeep_lib::transfers::Step;
+    use rckeep_lib::upload::UploadRequest;
+
+    let input = garage();
+    let bucket = input.bucket.clone();
+    let (_fake, _, backend, log) = signed_in().await;
+    let connected = connect(&backend, input).await;
+    assert!(matches!(connected, ConnectResult::Connected(_)));
+    clean(&backend, &bucket).await;
+    backend.create_archive().await.unwrap();
+    let scratch = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let big = scratch.path().join("large.bin");
+    // Large enough that reading it for its checksum, and each read of the check, spans several polls.
+    let size = 600_000_000;
+    std::fs::write(&big, common::noise(size, 11)).unwrap();
+
+    let request = UploadRequest {
+        path: big.to_string_lossy().into_owned(),
+        name: "large.bin".into(),
+        zip: false,
+        replace: false,
+    };
+    let id = backend.start_upload(request).await.unwrap();
+    let events = common::ended_within(&log, &id, 900).await;
+    for archive in backend.list_archives().await.unwrap() {
+        backend.delete_archive(archive.name).await.unwrap();
+    }
+    clean(&backend, &bucket).await;
+
+    common::assert_fills_once(&events, size as u64);
+    let sending = events
+        .iter()
+        .position(|event| event.step == Step::Uploading)
+        .unwrap();
+    let read: Vec<_> = events[..sending]
+        .iter()
+        .filter(|event| event.step == Step::Preparing && event.measured && event.bytes > 0)
+        .map(|event| event.percent)
+        .collect();
+    assert!(read.len() >= 2 && read.first() < read.last(), "{read:?}");
+    let checked: Vec<_> = events
+        .iter()
+        .filter(|event| event.step == Step::Verifying && event.measured)
+        .map(|event| event.percent)
+        .collect();
+    assert!(
+        checked.iter().any(|percent| (51..75).contains(percent)),
+        "the digest's read moves the bar: {checked:?}"
+    );
+    assert!(
+        checked.iter().any(|percent| (76..100).contains(percent)),
+        "the comparison's read moves it too: {checked:?}"
     );
 }
 
@@ -424,7 +485,9 @@ async fn an_archive_is_renamed_and_converted_there_and_back() {
             .step,
     );
     let back = backend.list_archives().await.unwrap();
-    let verified = backend.cryptcheck(&folder, "gtest-2", Kind::Folder).await;
+    let verified = backend
+        .cryptcheck(&folder, "gtest-2", Kind::Folder, |_| {})
+        .await;
 
     for archive in backend.list_archives().await.unwrap() {
         backend.delete_archive(archive.name).await.unwrap();
@@ -519,7 +582,7 @@ async fn a_rename_cut_short_after_its_copies_is_finished_and_undone_and_a_cancel
             let left = rckeep_lib::rename::list_pending(&client).await.unwrap();
             let kept = if direction == "back" { name } else { to };
             let other = if direction == "back" { to } else { name };
-            let whole = backend.cryptcheck(local, kept, kind).await;
+            let whole = backend.cryptcheck(local, kept, kind, |_| {}).await;
             let gone = library::objects(&client, other, kind).await.unwrap();
             seen.push((
                 kind,
@@ -535,7 +598,7 @@ async fn a_rename_cut_short_after_its_copies_is_finished_and_undone_and_a_cancel
         backend.cancel_transfer(&id);
         let ended = common::ended_within(&log, &id, 300).await;
         let step = ended.last().unwrap().step;
-        let whole = backend.cryptcheck(local, to, kind).await;
+        let whole = backend.cryptcheck(local, to, kind, |_| {}).await;
         let copies = library::objects(&client, name, kind).await.unwrap();
         seen.push((
             kind,

@@ -12,7 +12,7 @@ use crate::library::{self, Kind, Manifest};
 use crate::localfs;
 use crate::names;
 use crate::rename::PENDING_RECOVERY;
-use crate::store::{NAME_EXISTS, store};
+use crate::store::{self, NAME_EXISTS, store};
 use crate::transfers::{Cancel, Ended, Reporter, Step, TransferKind, run_job};
 use crate::vault::VAULT;
 use crate::zipping::{self, Stop};
@@ -110,6 +110,8 @@ pub async fn convert(
     if !prepare(backend, reporter, cancel, name, target, &manifest).await? {
         return Ok(Ended::Cancelled);
     }
+    // Nothing after this heeds a cancel, so one no longer says it is stopping.
+    reporter.unstoppable();
     // The new archive is complete and listed; only now does the original go, and only if it is still what was converted.
     let unremoved = |error: String| {
         format!("{target} was made, but the original could not be removed: {error}")
@@ -162,7 +164,22 @@ async fn prepare(
         Kind::Folder => download.clone(),
         Kind::File => download.join(name),
     };
-    reporter.progress(Step::Downloading, 0, 0, None);
+    let target_kind = if to_zip { Kind::File } else { Kind::Folder };
+    let mut plan = vec![
+        (Step::Downloading, 1),
+        (Step::Verifying, 1),
+        (
+            if to_zip {
+                Step::Zipping
+            } else {
+                Step::Unpacking
+            },
+            1,
+        ),
+    ];
+    plan.extend(store::passes(target_kind));
+    reporter.plan(&plan, manifest.size);
+    reporter.progress(Step::Downloading, 0, manifest.size, None);
 
     let local: PathBuf = if to_zip {
         let fetched = if manifest.kind == Kind::Folder {
@@ -183,7 +200,7 @@ async fn prepare(
             return Ok(false);
         }
         let zip = work.path().join(target);
-        if !run_blocking(reporter, cancel, Step::Zipping, {
+        if !run_blocking(reporter, cancel, Step::Zipping, manifest.size, {
             let (source, zip) = (download.clone(), zip.clone());
             move |cancelled, on_bytes| {
                 let file = File::create(&zip).map_err(Stop::from)?;
@@ -210,7 +227,6 @@ async fn prepare(
         unpacked
     };
 
-    let target_kind = if to_zip { Kind::File } else { Kind::Folder };
     store(backend, reporter, cancel, &local, target, target_kind).await
 }
 
@@ -222,18 +238,24 @@ async fn is_whole(
     manifest: &Manifest,
 ) -> Result<bool, String> {
     reporter.progress(Step::Verifying, 0, manifest.size, None);
-    match digest::matches(downloaded, manifest, true, cancel).await? {
+    let (hashing, size) = (reporter.clone(), manifest.size);
+    let compared = digest::matches(downloaded, manifest, true, cancel, move |done| {
+        hashing.progress_throttled(Step::Verifying, done, size);
+    })
+    .await?;
+    match compared {
         Some(true) => Ok(true),
         Some(false) => Err(digest::DIFFERS.into()),
         None => Ok(false),
     }
 }
 
-/// Runs a blocking zip or unzip step with progress; `Ok(false)` means cancelled.
+/// Runs a blocking zip or unzip step over `total` bytes with progress; `Ok(false)` means cancelled.
 async fn run_blocking(
     reporter: &Reporter,
     cancel: &Arc<Cancel>,
     step: Step,
+    total: u64,
     work: impl FnOnce(&dyn Fn() -> bool, &mut dyn FnMut(u64)) -> Result<(), Stop> + Send + 'static,
 ) -> Result<bool, String> {
     let (reporter, cancel) = (reporter.clone(), cancel.clone());
@@ -241,7 +263,7 @@ async fn run_blocking(
         let mut moved = 0;
         work(&|| cancel.is_cancelled(), &mut |bytes| {
             moved += bytes;
-            reporter.progress_throttled(step, moved, 0);
+            reporter.progress_throttled(step, moved, total);
         })
     })
     .await

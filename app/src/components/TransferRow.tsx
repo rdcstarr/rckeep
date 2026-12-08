@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { api, isFinished, type TransferProgress } from "@/lib/api";
 import { displayName } from "@/lib/entryName";
-import { formatDuration, formatSize, percentOf } from "@/lib/format";
+import { formatDuration, formatSize } from "@/lib/format";
 
 const SIZED = ["uploading", "downloading"];
 
@@ -24,10 +24,10 @@ export function stepKey(transfer: TransferProgress): string {
 /** One transfer: icon, name, a 4px bar and a status line, with a small stop button while it runs. */
 export default function TransferRow({ transfer }: { transfer: TransferProgress }) {
   const { t, i18n } = useTranslation();
-  const [cancelling, setCancelling] = useState(false);
+  // Disables the button from the press on; only the transfer's own event says it is stopping, since one in its last step goes on regardless.
+  const [pressed, setPressed] = useState(false);
   const finished = isFinished(transfer.step);
-  // An empty archive has no bytes to count, and its check still keeps the bar full.
-  const percent = transfer.step === "verifying" ? 100 : percentOf(transfer.bytes, transfer.totalBytes);
+  const stopping = !finished && transfer.cancelling;
 
   let status: React.ReactNode;
   if (transfer.step === "done") {
@@ -45,6 +45,8 @@ export default function TransferRow({ transfer }: { transfer: TransferProgress }
     );
   } else if (transfer.step === "cancelled") {
     status = t("transfer.step.cancelled");
+  } else if (stopping) {
+    status = t("transfer.cancelling");
   } else {
     const sized = SIZED.includes(transfer.step) && transfer.totalBytes > 0;
     const sizes = t("transfer.progress", {
@@ -70,12 +72,12 @@ export default function TransferRow({ transfer }: { transfer: TransferProgress }
           {transfer.name}
         </span>
         {!finished && (
-          // A new step starts its own bar rather than sliding the last one back to empty; the full bar of the check pulses while it works.
+          // One bar fills once across all the steps and is never remounted; it pulses while the pass has no reading of how far it has got, and grey while it is being cancelled.
           <Progress
-            key={transfer.step}
-            value={percent ?? 0}
-            aria-label={`${transfer.name}: ${t(`transfer.step.${stepKey(transfer)}`)}`}
-            className={transfer.step === "verifying" ? "motion-safe:animate-pulse" : undefined}
+            value={transfer.percent}
+            aria-label={`${transfer.name}: ${stopping ? t("transfer.cancelling") : t(`transfer.step.${stepKey(transfer)}`)}`}
+            className={stopping || !transfer.measured ? "motion-safe:animate-pulse" : undefined}
+            indicatorClassName={stopping ? "bg-muted-foreground" : undefined}
           />
         )}
         <span className="text-xs text-muted-foreground tabular-nums">{status}</span>
@@ -85,11 +87,11 @@ export default function TransferRow({ transfer }: { transfer: TransferProgress }
           variant="ghost"
           size="icon-xs"
           aria-label={t("transfer.cancel")}
-          disabled={cancelling}
+          disabled={pressed || stopping}
           className="shrink-0 rounded-full text-tertiary hover:bg-transparent hover:text-muted-foreground"
           onClick={() => {
-            setCancelling(true);
-            void api.cancelTransfer(transfer.id).catch(() => setCancelling(false));
+            setPressed(true);
+            void api.cancelTransfer(transfer.id).catch(() => setPressed(false));
           }}
         >
           <CircleX className="size-4" />

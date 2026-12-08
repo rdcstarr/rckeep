@@ -11,7 +11,7 @@ use crate::library::{self, Kind, Manifest};
 use crate::localfs;
 use crate::names;
 use crate::rename::{self, PENDING_RECOVERY};
-use crate::store::{NAME_EXISTS, store};
+use crate::store::{self, NAME_EXISTS, store};
 use crate::transfers::{Cancel, Ended, Reporter, Step, TransferKind};
 use crate::zipping::{self, Stop};
 use serde::Deserialize;
@@ -105,14 +105,40 @@ pub async fn upload(
     cancel: &Arc<Cancel>,
     job: UploadJob,
 ) -> Result<Ended, String> {
+    let size = blocking_size(&job.path).await?;
     if job.replace {
         let client = backend.engine().await?.client().clone();
         // Somebody may have deleted it since the upload was queued: then there is nothing to replace, and it is stored as a new archive.
         if let Some(old) = library::read(&client, &job.name).await.map_err(failed)? {
+            reporter.plan(&plan(&job, true), size);
             return replace(backend, reporter, cancel, &job, &old).await;
         }
     }
+    reporter.plan(&plan(&job, false), size);
     add(backend, reporter, cancel, &job, &job.name).await
+}
+
+/// What `job` stores: its folder as it is, or a file, which a zipped folder is too.
+fn kind(job: &UploadJob) -> Kind {
+    if job.path.is_dir() && !job.zip {
+        Kind::Folder
+    } else {
+        Kind::File
+    }
+}
+
+/// The steps the upload of `job` goes through, each with its passes over the item; one that `replaces` ends by moving the new archive
+/// into the old one's place.
+fn plan(job: &UploadJob, replaces: bool) -> Vec<(Step, u32)> {
+    let mut plan = Vec::new();
+    if job.zip {
+        plan.push((Step::Zipping, 1));
+    }
+    plan.extend(store::passes(kind(job)));
+    if replaces {
+        plan.push((Step::Moving, 1));
+    }
+    plan
 }
 
 /// Stores the item of `job` as the new archive `name`: zipped if asked, copied, verified and listed.
@@ -123,11 +149,7 @@ async fn add(
     job: &UploadJob,
     name: &str,
 ) -> Result<Ended, String> {
-    let kind = if job.path.is_dir() && !job.zip {
-        Kind::Folder
-    } else {
-        Kind::File
-    };
+    let kind = kind(job);
     // Another Mac may have taken the name since it was queued: no need to zip for that.
     let client = backend.engine().await?.client().clone();
     if library::exists(&client, name).await.map_err(failed)? {
@@ -171,12 +193,17 @@ async fn replace(
     let working = claim_working_name(backend, &job.name).await?;
     let stored = add(backend, reporter, cancel, job, &working).await;
     let ended = match stored {
-        // Until the old archive is removed the owner may still change their mind: what this upload stored goes, and nothing else.
-        Ok(Ended::Done(_)) if cancel.is_cancelled() => {
-            withdraw(backend, &working).await;
-            Ok(Ended::Cancelled)
+        Ok(Ended::Done(_)) => {
+            // Marked before the last look at the cancel, so that a cancel the exchange will not heed never says it is stopping.
+            reporter.unstoppable();
+            // Until the old archive is removed the owner may still change their mind: what this upload stored goes, and nothing else.
+            if cancel.is_cancelled() {
+                withdraw(backend, &working).await;
+                Ok(Ended::Cancelled)
+            } else {
+                exchange(backend, reporter, &job.name, &working, old).await
+            }
         }
-        Ok(Ended::Done(_)) => exchange(backend, reporter, &job.name, &working, old).await,
         other => other,
     };
     backend.queue.unclaim(&[&working]);

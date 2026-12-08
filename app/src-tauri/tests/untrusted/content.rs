@@ -139,8 +139,12 @@ async fn a_storage_that_reports_no_hash_is_read_back_before_an_upload_counts() {
             let harness = S3Harness::start_with(&["--etag-hash", ""]).await;
             let (secrets, _, _) = ready(&harness, "shelf").await;
             let vault = harness.create_bucket("shelf").join("vault");
+            let once = std::sync::atomic::AtomicBool::new(damaged);
             let (backend, log) = backend_logging(&secrets, Awake::none(), move |event| {
-                if damaged && event.step == Step::Verifying {
+                // Only as the check begins: it reports its progress many times over.
+                if event.step == Step::Verifying
+                    && once.swap(false, std::sync::atomic::Ordering::SeqCst)
+                {
                     // One byte of the largest object changes, and its size does not.
                     let path = files_under(&vault)
                         .into_iter()

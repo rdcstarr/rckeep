@@ -70,6 +70,11 @@ impl Engine {
         &self.binary
     }
 
+    /// The process id of rcd, or `None` once the process has been reaped.
+    pub fn pid(&self) -> Option<u32> {
+        self.child.lock().ok()?.id()
+    }
+
     /// Kills the rcd process and removes its folder; the app calls it on exit, when destructors do not run.
     pub fn shutdown(&self) {
         if let Ok(mut child) = self.child.lock() {

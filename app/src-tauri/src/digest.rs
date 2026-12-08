@@ -31,12 +31,17 @@ pub struct Taken {
     pub macs_files: u64,
 }
 
-/// The digest of what is at `path`: of a file its content, of a folder its files and links by their paths.
+/// The digest of what is at `path`: of a file its content, of a folder its files and links by their paths; `on_bytes` hears every
+/// read of the files it hashes.
 ///
 /// Folders without files and anything that is neither a file nor a link are not archived, so they do not count.
-pub fn of(path: &Path, cancelled: &dyn Fn() -> bool) -> Result<Taken, Stop> {
+pub fn of(
+    path: &Path,
+    cancelled: &dyn Fn() -> bool,
+    on_bytes: &mut dyn FnMut(u64),
+) -> Result<Taken, Stop> {
     if !std::fs::metadata(path)?.is_dir() {
-        let (digest, size) = content(path, cancelled)?;
+        let (digest, size) = content(path, cancelled, on_bytes)?;
         return Ok(Taken {
             sha256: hex(&digest),
             size,
@@ -66,10 +71,12 @@ pub fn of(path: &Path, cancelled: &dyn Fn() -> bool) -> Result<Taken, Stop> {
                 pending.push(at);
             } else if kind.is_file() && is_the_macs(&file_name) {
                 let length = entry.metadata()?.len();
+                // Not read, but counted in the size the progress is measured against.
+                on_bytes(length);
                 (size, macs_size) = (size + length, macs_size + length);
                 (files, macs_files) = (files + 1, macs_files + 1);
             } else if kind.is_file() {
-                let (digest, length) = content(&at, cancelled)?;
+                let (digest, length) = content(&at, cancelled, on_bytes)?;
                 size += length;
                 files += 1;
                 entries.push((name(), "file", digest));
@@ -99,15 +106,22 @@ pub fn of(path: &Path, cancelled: &dyn Fn() -> bool) -> Result<Taken, Stop> {
     })
 }
 
-/// The SHA-256 of the file at `path` and how many bytes it has.
-fn content(path: &Path, cancelled: &dyn Fn() -> bool) -> Result<([u8; 32], u64), Stop> {
+/// The SHA-256 of the file at `path` and how many bytes it has; `on_bytes` hears every read.
+fn content(
+    path: &Path,
+    cancelled: &dyn Fn() -> bool,
+    on_bytes: &mut dyn FnMut(u64),
+) -> Result<([u8; 32], u64), Stop> {
     let mut digest = Hashing(Sha256::new());
     let mut size = 0;
     zipping::copy(
         &mut File::open(path)?,
         &mut digest,
         cancelled,
-        &mut |bytes| size += bytes,
+        &mut |bytes| {
+            size += bytes;
+            on_bytes(bytes);
+        },
     )?;
     Ok((digest.0.finalize().into(), size))
 }
@@ -133,12 +147,23 @@ fn hex(bytes: &[u8; 32]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The digest of what is at `path`, taken without blocking the async runtime; `None` when cancelled.
-pub async fn take(path: &Path, cancel: &Arc<Cancel>) -> Result<Option<Taken>, String> {
+/// The digest of what is at `path`, taken without blocking the async runtime; `hashed` hears how many bytes are done so far, and
+/// `None` means cancelled.
+pub async fn take(
+    path: &Path,
+    cancel: &Arc<Cancel>,
+    mut hashed: impl FnMut(u64) + Send + 'static,
+) -> Result<Option<Taken>, String> {
     let (path, cancel) = (path.to_path_buf(), cancel.clone());
-    let taken = tokio::task::spawn_blocking(move || of(&path, &|| cancel.is_cancelled()))
-        .await
-        .map_err(|error| error.to_string())?;
+    let taken = tokio::task::spawn_blocking(move || {
+        let mut done = 0;
+        of(&path, &|| cancel.is_cancelled(), &mut |bytes| {
+            done += bytes;
+            hashed(done);
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?;
     match taken {
         Ok(taken) => Ok(Some(taken)),
         Err(Stop::Cancelled) => Ok(None),
@@ -146,7 +171,7 @@ pub async fn take(path: &Path, cancel: &Arc<Cancel>) -> Result<Option<Taken>, St
     }
 }
 
-/// Whether what is at `path` is what the digest of `manifest` says; `None` when cancelled.
+/// Whether what is at `path` is what the digest of `manifest` says, with `hashed` hearing how many bytes are done; `None` when cancelled.
 ///
 /// Where the owner sees it, the Mac adds files of its own, which the digest does not count. `exactly` is for a folder of the app's own,
 /// where nothing may be added or missing: its size must be the recorded one too.
@@ -155,8 +180,9 @@ pub async fn matches(
     manifest: &Manifest,
     exactly: bool,
     cancel: &Arc<Cancel>,
+    hashed: impl FnMut(u64) + Send + 'static,
 ) -> Result<Option<bool>, String> {
-    let taken = take(path, cancel).await?;
+    let taken = take(path, cancel, hashed).await?;
     Ok(taken
         .map(|taken| taken.sha256 == manifest.sha256 && (!exactly || taken.size == manifest.size)))
 }
@@ -167,7 +193,7 @@ mod tests {
 
     /// The digest of `path`, never cancelled.
     fn taken(path: &Path) -> String {
-        of(path, &|| false).unwrap().sha256
+        of(path, &|| false, &mut |_| {}).unwrap().sha256
     }
 
     /// A folder with two files, an empty folder and a link.
@@ -253,7 +279,10 @@ mod tests {
         ] {
             std::fs::write(two.path().join(name), content).unwrap();
         }
-        let (plain, added) = (of(one.path(), &|| false), of(two.path(), &|| false));
+        let (plain, added) = (
+            of(one.path(), &|| false, &mut |_| {}),
+            of(two.path(), &|| false, &mut |_| {}),
+        );
         let (plain, added) = (plain.unwrap(), added.unwrap());
         assert_eq!(plain.sha256, added.sha256);
         assert_eq!((plain.size, plain.files), (9, 3));
@@ -288,7 +317,7 @@ mod tests {
     #[test]
     fn taking_it_stops_when_cancelled() {
         let dir = tree();
-        assert_eq!(of(dir.path(), &|| true), Err(Stop::Cancelled));
+        assert_eq!(of(dir.path(), &|| true, &mut |_| {}), Err(Stop::Cancelled));
     }
 
     #[tokio::test]
@@ -302,12 +331,12 @@ mod tests {
         };
         // The digest decides, whatever the size says.
         for size in [8, 9, 10] {
-            let found = matches(dir.path(), &sized(size), false, &cancel).await;
+            let found = matches(dir.path(), &sized(size), false, &cancel, |_| {}).await;
             assert_eq!(found, Ok(Some(true)), "{size}");
         }
         // Exactly: nothing may be added or missing.
         for (size, whole) in [(8, false), (9, true), (10, false)] {
-            let exact = matches(dir.path(), &sized(size), true, &cancel).await;
+            let exact = matches(dir.path(), &sized(size), true, &cancel, |_| {}).await;
             assert_eq!(exact, Ok(Some(whole)), "{size}");
         }
         let wrong = Manifest {
@@ -315,13 +344,38 @@ mod tests {
             ..manifest.clone()
         };
         assert_eq!(
-            matches(dir.path(), &wrong, false, &cancel).await,
+            matches(dir.path(), &wrong, false, &cancel, |_| {}).await,
             Ok(Some(false))
         );
         cancel.cancel();
         assert_eq!(
-            matches(dir.path(), &manifest, false, &cancel).await,
+            matches(dir.path(), &manifest, false, &cancel, |_| {}).await,
             Ok(None)
         );
+    }
+
+    #[tokio::test]
+    async fn the_bytes_heard_while_hashing_add_up_to_the_size() {
+        let dir = tree();
+        std::fs::write(dir.path().join(".DS_Store"), "finder").unwrap();
+        let file = dir.path().join("big");
+        std::fs::write(&file, vec![1u8; 3 * 1024 * 1024 + 5]).unwrap();
+        for (path, size) in [
+            (file.clone(), 3 * 1024 * 1024 + 5),
+            (dir.path().to_path_buf(), 9 + 6 + 3 * 1024 * 1024 + 5),
+        ] {
+            let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let sink = heard.clone();
+            let taken = take(&path, &Arc::default(), move |done| {
+                sink.lock().unwrap().push(done)
+            })
+            .await
+            .unwrap()
+            .unwrap();
+            let heard = heard.lock().unwrap();
+            assert!(heard.is_sorted(), "{heard:?}");
+            assert_eq!(heard.last(), Some(&size));
+            assert_eq!(taken.size, size);
+        }
     }
 }

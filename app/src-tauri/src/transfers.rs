@@ -68,6 +68,8 @@ pub enum Step {
     Moving,
     /// Zipping a folder into a temporary file.
     Zipping,
+    /// Reading and encrypting a file for the checksum stored with it, before its first byte is sent.
+    Preparing,
     /// Sending to the bucket.
     Uploading,
     /// Comparing the stored copy with the original.
@@ -107,6 +109,14 @@ pub struct TransferProgress {
     pub bytes: u64,
     /// Bytes expected in this step.
     pub total_bytes: u64,
+    /// How far the whole transfer has got across all its steps, 0 to 100; it never goes down.
+    pub percent: u8,
+    /// Whether the current pass gives a reading of how far it has got; the bar shows it is working when it does not.
+    pub measured: bool,
+    /// Bytes of the item the transfer moves, which weighs it against the others.
+    pub size: u64,
+    /// Whether the owner has asked it to stop and it is stopping.
+    pub cancelling: bool,
     /// Seconds left, when known.
     pub eta_seconds: Option<u64>,
     /// What went wrong, set when the step is `Failed`.
@@ -119,16 +129,78 @@ pub struct TransferProgress {
     pub finished_at: Option<u64>,
 }
 
-/// Emits the progress of one transfer and remembers its last byte counters for the closing event.
+/// Emits the progress of one transfer, as its step's counters and as one percent across all its steps.
 #[derive(Clone)]
 pub struct Reporter {
     id: String,
     kind: TransferKind,
     name: String,
     emit: Emitter,
-    last: Arc<Mutex<(u64, u64)>>,
+    bar: Arc<Mutex<Bar>>,
     emitted_at: Arc<Mutex<Option<Instant>>>,
-    started: Instant,
+}
+
+/// How a transfer's bar is shared out among its passes, and how far it has got.
+struct Bar {
+    /// The steps the transfer goes through, in order, each with how many full passes over the item it makes.
+    plan: Vec<(Step, u32)>,
+    /// Bytes of the item.
+    size: u64,
+    /// The entry of `plan` the transfer is in, `None` before its first.
+    at: Option<usize>,
+    /// When that entry began, which the time left is paced from.
+    since: Instant,
+    /// The last percent sent.
+    percent: u8,
+    /// The last event sent, which a cancel emits again and the closing event takes its counters from.
+    last: Option<TransferProgress>,
+    /// Whether the owner has asked the transfer to stop, which every event from then on says.
+    cancelling: bool,
+    /// Whether the transfer has gone past the point where a cancel is heeded, so that a cancel no longer says it is stopping.
+    unstoppable: bool,
+}
+
+impl Bar {
+    /// Moves to the entry of `step` at or after the current one and returns whether `bytes` of `total` is a reading of it.
+    ///
+    /// Entries skipped on the way count as done; a step the plan does not have leaves the percent where it is.
+    fn advance(&mut self, step: Step, bytes: u64, total: u64) -> bool {
+        let from = self.at.unwrap_or(0);
+        // Found from the current entry on, because a step can come twice: a conversion checks its download and its upload.
+        let Some(index) = self.plan[from.min(self.plan.len())..]
+            .iter()
+            .position(|(planned, _)| *planned == step)
+            .map(|offset| from + offset)
+        else {
+            return true;
+        };
+        if self.at != Some(index) {
+            self.at = Some(index);
+            self.since = Instant::now();
+        }
+        let passes = |entries: &[(Step, u32)]| {
+            entries
+                .iter()
+                .map(|(_, passes)| u128::from(*passes))
+                .sum::<u128>()
+        };
+        let (before, all) = (passes(&self.plan[..index]), passes(&self.plan));
+        let measured = total > 0;
+        // In whole numbers, so that a share that ends on a round percent is not floored to the one below it.
+        let (done, of) = if measured {
+            let (bytes, total) = (u128::from(bytes.min(total)), u128::from(total));
+            (
+                before * total + u128::from(self.plan[index].1) * bytes,
+                all * total,
+            )
+        } else {
+            (before, all)
+        };
+        // Never full before the transfer has ended: the last step may still fail.
+        let percent = (done * 100 / of).min(99) as u8;
+        self.percent = self.percent.max(percent);
+        measured
+    }
 }
 
 impl Reporter {
@@ -139,22 +211,41 @@ impl Reporter {
             kind,
             name,
             emit,
-            last: Arc::new(Mutex::new((0, 0))),
+            bar: Arc::new(Mutex::new(Bar {
+                plan: Vec::new(),
+                size: 0,
+                at: None,
+                since: Instant::now(),
+                percent: 0,
+                last: None,
+                cancelling: false,
+                unstoppable: false,
+            })),
             emitted_at: Arc::new(Mutex::new(None)),
-            started: Instant::now(),
         }
     }
 
-    /// Emits one event for `step` with the given counters.
-    pub fn progress(&self, step: Step, bytes: u64, total_bytes: u64, eta_seconds: Option<u64>) {
-        *self
-            .last
-            .lock()
-            .expect("counters are never held across a panic") = (bytes, total_bytes);
-        self.send(step, bytes, total_bytes, eta_seconds, None, None);
+    /// What the transfer does.
+    pub fn kind(&self) -> TransferKind {
+        self.kind
     }
 
-    /// Like `progress`, but skipped when the previous event was sent a moment ago; for tight local loops.
+    /// Declares the steps the transfer goes through, each with how many full passes over its item of `size` bytes it makes.
+    ///
+    /// Each pass is an equal share of the bar. A step of several passes reports its bytes over that many times the size.
+    pub fn plan(&self, passes: &[(Step, u32)], size: u64) {
+        let mut bar = self.bar.lock().expect("never held across a panic");
+        bar.plan = passes.to_vec();
+        bar.size = size;
+        bar.at = None;
+    }
+
+    /// Emits one event for `step` with the given counters; a `total_bytes` of 0 means the step gives no reading.
+    pub fn progress(&self, step: Step, bytes: u64, total_bytes: u64, eta_seconds: Option<u64>) {
+        self.report(step, bytes, total_bytes, |_| eta_seconds);
+    }
+
+    /// Like `progress`, with the time left paced from when the step began, and skipped when the previous event was sent a moment ago.
     pub fn progress_throttled(&self, step: Step, bytes: u64, total_bytes: u64) {
         let mut emitted_at = self.emitted_at.lock().expect("never held across a panic");
         if emitted_at.is_some_and(|at| at.elapsed() < EMIT_EVERY) && bytes < total_bytes {
@@ -162,50 +253,118 @@ impl Reporter {
         }
         *emitted_at = Some(Instant::now());
         drop(emitted_at);
-        self.progress(step, bytes, total_bytes, self.eta(bytes, total_bytes));
+        self.report(step, bytes, total_bytes, |since| {
+            (bytes > 0).then(|| {
+                let pace = since.elapsed().as_secs_f64() / bytes as f64;
+                (pace * total_bytes.saturating_sub(bytes) as f64).round() as u64
+            })
+        });
     }
 
-    /// Estimates the seconds left from the pace since this transfer started.
-    fn eta(&self, bytes: u64, total_bytes: u64) -> Option<u64> {
-        (bytes > 0).then(|| {
-            let pace = self.started.elapsed().as_secs_f64() / bytes as f64;
-            (pace * total_bytes.saturating_sub(bytes) as f64).round() as u64
-        })
+    /// Moves the bar for `step` and emits the event, with the time left `eta` gives from when the step began.
+    fn report(
+        &self,
+        step: Step,
+        bytes: u64,
+        total_bytes: u64,
+        eta: impl FnOnce(Instant) -> Option<u64>,
+    ) {
+        let (measured, eta_seconds) = {
+            let mut bar = self.bar.lock().expect("never held across a panic");
+            let measured = bar.advance(step, bytes, total_bytes);
+            (measured, eta(bar.since))
+        };
+        self.send(step, bytes, total_bytes, measured, eta_seconds, None, None);
     }
 
-    /// Emits the closing event of a transfer that ended as `step`.
+    /// Emits the closing event of a transfer that ended as `step`; one that is done is full, and counts its item's bytes when it has a plan.
     fn finish(&self, step: Step, error: Option<String>, saved_to: Option<String>) {
-        let (bytes, total) = *self
-            .last
-            .lock()
-            .expect("counters are never held across a panic");
-        let bytes = if step == Step::Done { total } else { bytes };
-        self.send(step, bytes, total, None, error, saved_to);
+        let (bytes, total) = {
+            let mut bar = self.bar.lock().expect("never held across a panic");
+            let counters = bar
+                .last
+                .as_ref()
+                .map_or((0, 0), |last| (last.bytes, last.total_bytes));
+            match step {
+                // The last step's counters may be of several passes: the check's are of two.
+                Step::Done if !bar.plan.is_empty() => {
+                    bar.percent = 100;
+                    (bar.size, bar.size)
+                }
+                Step::Done => {
+                    bar.percent = 100;
+                    (counters.1, counters.1)
+                }
+                _ => counters,
+            }
+        };
+        self.send(step, bytes, total, true, None, error, saved_to);
     }
 
-    /// Builds and emits one event.
+    /// Marks the transfer as past the point where a cancel is heeded: from now on a cancel does not say it is stopping.
+    pub fn unstoppable(&self) {
+        self.bar
+            .lock()
+            .expect("never held across a panic")
+            .unstoppable = true;
+    }
+
+    /// Marks the transfer as being stopped and emits its last event again saying so; one already marked, unstoppable or ended emits nothing.
+    fn cancelling(&self) {
+        let event = {
+            let mut bar = self.bar.lock().expect("never held across a panic");
+            if bar.cancelling || bar.unstoppable {
+                return;
+            }
+            bar.cancelling = true;
+            let Some(last) = bar.last.clone().filter(|last| !last.step.is_finished()) else {
+                return;
+            };
+            let event = TransferProgress {
+                cancelling: true,
+                ..last
+            };
+            bar.last = Some(event.clone());
+            event
+        };
+        (self.emit)(event);
+    }
+
+    /// Builds and emits one event with the percent and size the bar holds, and keeps it as the last one.
+    #[allow(clippy::too_many_arguments)]
     fn send(
         &self,
         step: Step,
         bytes: u64,
         total_bytes: u64,
+        measured: bool,
         eta_seconds: Option<u64>,
         error: Option<String>,
         saved_to: Option<String>,
     ) {
-        (self.emit)(TransferProgress {
-            id: self.id.clone(),
-            kind: self.kind,
-            name: self.name.clone(),
-            step,
-            bytes,
-            total_bytes,
-            eta_seconds,
-            error,
-            saved_to,
-            seq: 0,
-            finished_at: None,
-        });
+        let event = {
+            let mut bar = self.bar.lock().expect("never held across a panic");
+            let event = TransferProgress {
+                id: self.id.clone(),
+                kind: self.kind,
+                name: self.name.clone(),
+                step,
+                bytes,
+                total_bytes,
+                percent: bar.percent,
+                measured,
+                size: bar.size,
+                cancelling: bar.cancelling,
+                eta_seconds,
+                error,
+                saved_to,
+                seq: 0,
+                finished_at: None,
+            };
+            bar.last = Some(event.clone());
+            event
+        };
+        (self.emit)(event);
     }
 }
 
@@ -597,6 +756,15 @@ async fn work(backend: Backend, mut queued: UnboundedReceiver<Queued>) {
             continue;
         }
         backend.awake.hold();
+        // From a task of its own, so that the row says at once that it is stopping whatever the job is busy with, and a cancel made
+        // from inside one of the transfer's own events finds its reporter free.
+        let announcer = tokio::spawn({
+            let (cancel, reporter) = (cancel.clone(), reporter.clone());
+            async move {
+                cancel.cancelled().await;
+                reporter.cancelling();
+            }
+        });
         let result = match task {
             Task::Upload(job) => crate::upload::upload(&backend, &reporter, &cancel, job).await,
             Task::Download { name, destination } => {
@@ -612,6 +780,9 @@ async fn work(backend: Backend, mut queued: UnboundedReceiver<Queued>) {
                 crate::convert::convert(&backend, &reporter, &cancel, &name, &target).await
             }
         };
+        // Ended before the closing event, so that what it emits can never come after it.
+        announcer.abort();
+        let _ = announcer.await;
         // The name is given back before the final event, so a follow-up request made on seeing it is not refused.
         backend.queue.end(&reporter.id);
         match result {
@@ -855,6 +1026,219 @@ mod tests {
         save.await.unwrap().unwrap();
         assert_eq!(*backend.lock.lock().unwrap(), Lock::Free);
         assert!(backend.begin_update(), "the lock is free again");
+    }
+
+    /// A reporter whose events are kept in the list returned with it.
+    fn recorded() -> (Reporter, Arc<Mutex<Vec<TransferProgress>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let emit: Emitter = {
+            let events = events.clone();
+            Arc::new(move |event| events.lock().unwrap().push(event))
+        };
+        let reporter = Reporter::new("t".into(), TransferKind::Upload, "a".into(), emit);
+        (reporter, events)
+    }
+
+    /// The percent of the last event.
+    fn percent(events: &Mutex<Vec<TransferProgress>>) -> u8 {
+        events.lock().unwrap().last().unwrap().percent
+    }
+
+    /// The plan of a file upload.
+    const FILE: [(Step, u32); 3] = [
+        (Step::Preparing, 1),
+        (Step::Uploading, 1),
+        (Step::Verifying, 2),
+    ];
+
+    #[test]
+    fn a_files_upload_fills_a_quarter_for_each_pass() {
+        let (reporter, events) = recorded();
+        reporter.plan(&FILE, 100);
+        let mut seen = Vec::new();
+        for (step, bytes, total) in [
+            (Step::Preparing, 50, 100),
+            (Step::Preparing, 100, 100),
+            (Step::Uploading, 50, 100),
+            (Step::Verifying, 100, 200),
+            (Step::Verifying, 150, 200),
+        ] {
+            reporter.progress(step, bytes, total, None);
+            seen.push(percent(&events));
+        }
+        reporter.finish(Step::Done, None, None);
+        seen.push(percent(&events));
+        assert_eq!(seen, [12, 25, 37, 75, 87, 100]);
+        assert!(events.lock().unwrap().iter().all(|event| event.size == 100));
+    }
+
+    #[test]
+    fn a_cancel_emits_the_last_event_again_saying_so_and_every_event_after_it_says_so_too() {
+        let (reporter, events) = recorded();
+        reporter.plan(&FILE, 100);
+        reporter.progress(Step::Preparing, 50, 100, None);
+
+        reporter.cancelling();
+        reporter.progress(Step::Preparing, 60, 100, None);
+        reporter.finish(Step::Cancelled, None, None);
+
+        let events = events.lock().unwrap();
+        let seen: Vec<_> = events
+            .iter()
+            .map(|event| (event.step, event.bytes, event.percent, event.cancelling))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (Step::Preparing, 50, 12, false),
+                (Step::Preparing, 50, 12, true),
+                (Step::Preparing, 60, 15, true),
+                (Step::Cancelled, 60, 15, true),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cancel_past_the_point_where_it_is_heeded_says_nothing() {
+        let (reporter, events) = recorded();
+        reporter.progress(Step::Moving, 10, 100, None);
+        reporter.unstoppable();
+
+        reporter.cancelling();
+        reporter.progress(Step::Moving, 20, 100, None);
+
+        assert!(events.lock().unwrap().iter().all(|event| !event.cancelling));
+    }
+
+    #[test]
+    fn a_second_cancel_and_a_cancel_after_the_end_emit_nothing() {
+        let (reporter, events) = recorded();
+        reporter.progress(Step::Uploading, 10, 100, None);
+        reporter.cancelling();
+        reporter.cancelling();
+        assert_eq!(events.lock().unwrap().len(), 2);
+
+        let (ended, events) = recorded();
+        ended.progress(Step::Uploading, 100, 100, None);
+        ended.finish(Step::Done, None, None);
+        ended.cancelling();
+        let events = events.lock().unwrap();
+        assert_eq!(events.len(), 2);
+        assert!(!events.last().unwrap().cancelling);
+    }
+
+    #[test]
+    fn a_zipped_folders_upload_fills_a_fifth_for_each_pass_and_is_full_only_once_done() {
+        let (reporter, events) = recorded();
+        let mut plan = vec![(Step::Zipping, 1)];
+        plan.extend(FILE);
+        reporter.plan(&plan, 100);
+        let mut seen = Vec::new();
+        for (step, bytes, total) in [
+            (Step::Zipping, 100, 100),
+            (Step::Preparing, 50, 100),
+            (Step::Uploading, 0, 100),
+            (Step::Verifying, 200, 200),
+        ] {
+            reporter.progress(step, bytes, total, None);
+            seen.push(percent(&events));
+        }
+        reporter.finish(Step::Done, None, None);
+        seen.push(percent(&events));
+        assert_eq!(seen, [20, 30, 40, 99, 100]);
+    }
+
+    #[test]
+    fn a_step_that_does_not_happen_counts_as_done() {
+        let (reporter, events) = recorded();
+        let mut plan = FILE.to_vec();
+        plan.push((Step::Moving, 1));
+        reporter.plan(&plan, 100);
+        // A small file goes out before a reading of its preparation is ever taken.
+        reporter.progress(Step::Uploading, 0, 100, None);
+        assert_eq!(percent(&events), 20);
+        reporter.progress(Step::Verifying, 200, 200, None);
+        assert_eq!(percent(&events), 80);
+        // Nothing was left to replace, so the move never came.
+        reporter.finish(Step::Done, None, None);
+        assert_eq!(percent(&events), 100);
+    }
+
+    #[test]
+    fn the_bar_never_moves_back() {
+        let (reporter, events) = recorded();
+        reporter.plan(&FILE, 100);
+        reporter.progress(Step::Uploading, 80, 100, None);
+        assert_eq!(percent(&events), 45);
+        // rclone counts more bytes to send than it first knew of.
+        reporter.progress(Step::Uploading, 80, 200, None);
+        assert_eq!(percent(&events), 45);
+        // A step met again before the current one is not gone back to.
+        reporter.progress(Step::Preparing, 0, 100, None);
+        assert_eq!(percent(&events), 45);
+        reporter.finish(Step::Cancelled, None, None);
+        assert_eq!(percent(&events), 45);
+    }
+
+    #[test]
+    fn a_step_that_comes_twice_is_found_by_its_place() {
+        let (reporter, events) = recorded();
+        reporter.plan(
+            &[
+                (Step::Downloading, 1),
+                (Step::Verifying, 1),
+                (Step::Zipping, 1),
+                (Step::Preparing, 1),
+                (Step::Uploading, 1),
+                (Step::Verifying, 2),
+            ],
+            100,
+        );
+        let mut seen = Vec::new();
+        for (step, bytes, total) in [
+            (Step::Verifying, 100, 100),
+            (Step::Zipping, 0, 100),
+            (Step::Uploading, 100, 100),
+            (Step::Verifying, 100, 200),
+        ] {
+            reporter.progress(step, bytes, total, None);
+            seen.push(percent(&events));
+        }
+        assert_eq!(seen, [28, 28, 71, 85]);
+    }
+
+    #[test]
+    fn a_pass_without_a_reading_holds_the_bar_and_says_so() {
+        let (reporter, events) = recorded();
+        reporter.progress(Step::Queued, 0, 0, None);
+        let queued = events.lock().unwrap().last().cloned().unwrap();
+        assert_eq!((queued.percent, queued.measured), (0, true));
+        reporter.plan(&FILE, 100);
+        reporter.progress(Step::Preparing, 0, 0, None);
+        let preparing = events.lock().unwrap().last().cloned().unwrap();
+        assert_eq!((preparing.percent, preparing.measured), (0, false));
+        reporter.progress(Step::Verifying, 100, 200, None);
+        reporter.progress(Step::Verifying, 0, 0, None);
+        let checking = events.lock().unwrap().last().cloned().unwrap();
+        assert_eq!((checking.percent, checking.measured), (75, false));
+    }
+
+    #[test]
+    fn the_time_left_is_paced_from_when_the_step_began() {
+        let (reporter, events) = recorded();
+        reporter.plan(&[(Step::Zipping, 1), (Step::Preparing, 1)], 100);
+        reporter.progress(Step::Zipping, 0, 100, None);
+        reporter.bar.lock().unwrap().since = Instant::now() - Duration::from_secs(10);
+        reporter.progress_throttled(Step::Zipping, 50, 100);
+        let eta = || events.lock().unwrap().last().unwrap().eta_seconds;
+        assert_eq!(eta(), Some(10));
+        *reporter.emitted_at.lock().unwrap() = None;
+        reporter.progress_throttled(Step::Preparing, 50, 100);
+        assert_eq!(
+            eta(),
+            Some(0),
+            "the zipping's ten seconds are not this step's"
+        );
     }
 
     #[test]

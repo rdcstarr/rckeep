@@ -101,6 +101,7 @@ export interface UploadRequest {
 /** The step a transfer is in. */
 export type TransferStep =
   | "queued"
+  | "preparing" // rclone reads and encrypts a file before it sends its first byte
   | "moving" // rename: server-side move
   | "zipping"
   | "uploading"
@@ -116,6 +117,15 @@ export function isFinished(step: TransferStep): boolean {
   return ["done", "failed", "cancelled"].includes(step);
 }
 
+/** The weighted progress of the transfers that are running, or null when none is: a waiting one counts nothing, in the numerator or the denominator. */
+export function overallPercent(transfers: TransferProgress[]): number | null {
+  const counted = transfers.filter((transfer) => !isFinished(transfer.step) && transfer.step !== "queued");
+  if (counted.length === 0) return null;
+  const weight = (transfer: TransferProgress) => Math.max(transfer.size, 1);
+  const done = counted.reduce((sum, transfer) => sum + transfer.percent * weight(transfer), 0);
+  return Math.floor(done / counted.reduce((sum, transfer) => sum + weight(transfer), 0));
+}
+
 /** Progress of one transfer, emitted on `TRANSFER_EVENT` whenever it changes. */
 export interface TransferProgress {
   id: string;
@@ -124,6 +134,14 @@ export interface TransferProgress {
   step: TransferStep;
   bytes: number;
   totalBytes: number;
+  /** The whole transfer's progress across all its steps, 0 to 100; it never decreases and is 100 once done. */
+  percent: number;
+  /** False while the current pass gives no reading of how far it has got, so the bar keeps its value and pulses. */
+  measured: boolean;
+  /** Whether the owner has asked it to stop and it is stopping. */
+  cancelling: boolean;
+  /** Bytes of the item the transfer moves, which weights it against the others in the toolbar ring. */
+  size: number;
   etaSeconds: number | null;
   error: string | null; // set when step is "failed"
   savedTo: string | null; // set when a download or unzip is done

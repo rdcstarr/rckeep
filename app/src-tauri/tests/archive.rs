@@ -228,7 +228,7 @@ async fn cryptcheck_passes_on_a_matching_copy_and_fails_on_a_tampered_one() {
     .await;
 
     backend
-        .cryptcheck(source.path(), "tax-2019", Kind::Folder)
+        .cryptcheck(source.path(), "tax-2019", Kind::Folder, |_| {})
         .await
         .unwrap();
 
@@ -241,7 +241,7 @@ async fn cryptcheck_passes_on_a_matching_copy_and_fails_on_a_tampered_one() {
     bytes[100] ^= 0xff;
     std::fs::write(&stored, bytes).unwrap();
     let error = backend
-        .cryptcheck(source.path(), "tax-2019", Kind::Folder)
+        .cryptcheck(source.path(), "tax-2019", Kind::Folder, |_| {})
         .await
         .unwrap_err();
     assert!(error.contains("differ"), "{error}");

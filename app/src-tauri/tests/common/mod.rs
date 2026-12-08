@@ -376,6 +376,26 @@ pub async fn ended_within(log: &Log, id: &str, seconds: u64) -> Vec<TransferProg
     panic!("transfer {id} did not end");
 }
 
+/// Asserts that the events of one finished transfer fill its bar once: the percent never goes down, every event after the wait carries the
+/// item's `size`, and the transfer ends full.
+pub fn assert_fills_once(events: &[TransferProgress], size: u64) {
+    assert!(
+        events
+            .windows(2)
+            .all(|pair| pair[0].percent <= pair[1].percent),
+        "{events:?}"
+    );
+    assert!(
+        events
+            .iter()
+            .filter(|event| event.step != Step::Queued)
+            .all(|event| event.size == size),
+        "{events:?}"
+    );
+    let last = events.last().unwrap();
+    assert_eq!((last.step, last.percent), (Step::Done, 100), "{events:?}");
+}
+
 /// Uploads `content` as `name` inside the archive `folder` through the vault, returning the source folder.
 pub async fn put(backend: &Backend, folder: &str, name: &str, content: &str) -> TempDir {
     let source = TempDir::new().unwrap();

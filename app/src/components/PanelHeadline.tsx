@@ -46,6 +46,12 @@ export default function PanelHeadline({ headline, onRetry }: Props) {
       break;
     case "running": {
       const { transfer, others, othersWaiting } = headline;
+      const more = others > 0 ? [t(othersWaiting ? "panel.more.waiting" : "panel.more.inProgress", { count: others })] : [];
+      if (transfer.cancelling) {
+        title = t("transfer.cancelling");
+        lines = more;
+        break;
+      }
       if (transfer.step === "verifying") {
         title = t("panel.verifying.title");
         lines = [t("panel.verifying.description")];
@@ -53,7 +59,7 @@ export default function PanelHeadline({ headline, onRetry }: Props) {
       }
       const label = transfer.kind === "convert" ? t(`transfer.convertStep.${transfer.step}`) : t(`transfer.step.${stepKey(transfer)}`);
       title = transfer.etaSeconds === null ? label : `${label} — ${t("transfer.timeLeft", { time: formatDuration(transfer.etaSeconds) })}`;
-      if (others > 0) lines = [t(othersWaiting ? "panel.more.waiting" : "panel.more.inProgress", { count: others })];
+      lines = more;
       break;
     }
     case "finished": {

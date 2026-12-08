@@ -48,12 +48,6 @@ export function formatDuration(seconds: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
-/** Returns the whole percent a transfer has reached, or null while its total is unknown. */
-export function percentOf(bytes: number, totalBytes: number): number | null {
-  if (totalBytes <= 0) return null;
-  return Math.min(100, Math.floor((bytes / totalBytes) * 100));
-}
-
 /** Lets a long archive name wrap after its hyphens, underscores and dots instead of mid-word. */
 export function breakableName(name: string): string {
   // U+200B is a zero-width space: an invisible line-break opportunity.

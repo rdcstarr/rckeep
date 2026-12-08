@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -10,9 +11,11 @@ use serde_json::{Value, json};
 use crate::backend::{Backend, failed};
 use crate::digest;
 use crate::engine::RcClient;
+use crate::engine::jobs::Progress;
+use crate::file_position;
 use crate::library::{self, Kind, Manifest};
 use crate::localfs::{self, is_the_macs};
-use crate::transfers::{Cancel, Reporter, Step, run_job};
+use crate::transfers::{Cancel, Reporter, Step, run_job_with};
 use crate::vault::VAULT;
 
 /// The error of an upload or a conversion whose name is an archive's by now.
@@ -25,6 +28,20 @@ const COLLIDED: &str = "another Mac listed an archive of this name while this up
 /// The failure of an upload whose objects another Mac removed or replaced before it could be listed.
 const GONE: &str = "what was stored was changed while it was verified";
 
+/// The steps storing an item of `kind` goes through, each with how many full passes over it it makes: a file is read once before it is
+/// sent, and the check reads it twice.
+pub fn passes(kind: Kind) -> &'static [(Step, u32)] {
+    match kind {
+        Kind::File => &[
+            (Step::Preparing, 1),
+            (Step::Uploading, 1),
+            (Step::Verifying, 2),
+        ],
+        // `sync/copy` reads and sends each file in turn, so nothing comes before the first byte.
+        Kind::Folder => &[(Step::Uploading, 1), (Step::Verifying, 2)],
+    }
+}
+
 /// Stores `local` as the new archive `name` of kind `kind` and lists it; `Ok(false)` means cancelled.
 pub async fn store(
     backend: &Backend,
@@ -36,15 +53,15 @@ pub async fn store(
 ) -> Result<bool, String> {
     let client = backend.engine().await?.client().clone();
     let size = crate::upload::blocking_size(local).await?;
-    reporter.progress(Step::Uploading, 0, size, None);
+    let first = passes(kind)[0].0;
+    reporter.progress(first, 0, size, None);
     // A rename may have begun with this name since the upload was queued: what is under it then may be all there is of its archive.
     backend.ensure_not_recovering(&[name]).await?;
     if library::exists(&client, name).await.map_err(failed)? {
         // Zipping or converting took its time, and another Mac may have taken the name meanwhile.
         return Err(NAME_EXISTS.into());
     }
-    let (method, params) = copy_params(local, name, kind);
-    let copied = copy(backend, reporter, cancel, method, params).await;
+    let copied = copy(backend, reporter, cancel, local, size, name, kind).await;
     // A file is there only once its copy ended; of a folder, some of it may be there however the copy ended.
     let mine = match (&copied, kind) {
         (Ok(true), Kind::File) => version(&client, name).await,
@@ -61,25 +78,63 @@ pub async fn store(
     listed
 }
 
-/// How long a cancelled copy may take to stop before its rclone is ended: a copy that is sending stops in a fraction of a second.
+/// How long a cancelled copy that sends may take to stop before its rclone is ended: it stops in a fraction of a second, and aborts the
+/// multipart upload itself.
 const STOP_PATIENCE: Duration = Duration::from_secs(5);
 
-/// Runs the copy `method` on the copier, the one copy it runs since transfers take turns; `Ok(false)` means cancelled.
+/// How long a cancelled copy that has sent nothing is given before its rclone is ended: rclone heeds no stop while it reads the file for
+/// its checksum, and has begun no multipart upload yet.
+const READING_PATIENCE: Duration = Duration::from_secs(1);
+
+/// Copies `local`, of `size` bytes, into the vault as `name` on the copier, the one copy it runs since transfers take turns; `Ok(false)`
+/// means cancelled.
 async fn copy(
     backend: &Backend,
     reporter: &Reporter,
     cancel: &Arc<Cancel>,
-    method: &str,
-    params: Value,
+    local: &Path,
+    size: u64,
+    name: &str,
+    kind: Kind,
 ) -> Result<bool, String> {
     let copier = backend.copier().await?;
+    let (method, params) = copy_params(local, name, kind);
+    // rclone counts no byte while it reads a file for its checksum, so how far it has got is read from its own descriptors on the file.
+    let watched = (kind == Kind::File).then_some(local).zip(copier.pid());
+    let mut prepared = None;
+    let sending = AtomicBool::new(false);
+    let on_progress = |progress: Progress| {
+        if progress.bytes > 0 {
+            sending.store(true, Ordering::Relaxed);
+        }
+        match watched {
+            Some((file, pid)) if progress.bytes == 0 => {
+                // The descriptor that hashes is closed before sending begins and one parked near the start stays, so the furthest is kept.
+                prepared = prepared.max(file_position::read_so_far(pid, file));
+                match prepared {
+                    Some(read) => reporter.progress_throttled(Step::Preparing, read, size),
+                    None => reporter.progress(Step::Preparing, 0, 0, None),
+                }
+            }
+            _ => reporter.progress(
+                Step::Uploading,
+                progress.bytes,
+                progress.total_bytes,
+                progress.eta_seconds,
+            ),
+        }
+    };
     // Before the first byte goes out rclone reads the whole file for the checksum stored with it, and it does not heed a stop
     // while it reads: only ending its process ends that, which is why copies have an rclone of their own.
     tokio::select! {
-        copied = run_job(copier.client(), cancel, reporter, Step::Uploading, method, params) => copied,
+        copied = run_job_with(copier.client(), cancel, method, params, on_progress) => copied,
         () = async {
             cancel.cancelled().await;
-            tokio::time::sleep(STOP_PATIENCE).await;
+            tokio::time::sleep(READING_PATIENCE).await;
+            // A copy seen sending by now is aborting its multipart upload, which on a slow link takes longer than a copy that reads.
+            if sending.load(Ordering::Relaxed) {
+                tokio::time::sleep(STOP_PATIENCE - READING_PATIENCE).await;
+            }
         } => {
             backend.end_copier();
             Ok(false)
@@ -118,13 +173,35 @@ async fn list(
 ) -> Result<bool, String> {
     let client = backend.engine().await?.client().clone();
     let size = crate::upload::blocking_size(local).await?;
-    reporter.progress(Step::Verifying, 0, size, None);
+    // The check reads the item twice: once for its digest, once to compare it with what was stored.
+    let both = size.saturating_mul(2);
+    reporter.progress(Step::Verifying, 0, both, None);
     // Before the check, so that a file that changes in between fails it and no wrong digest or size is ever recorded.
-    let Some(taken) = digest::take(local, cancel).await? else {
+    let hashing = reporter.clone();
+    let taken = digest::take(local, cancel, move |done| {
+        hashing.progress_throttled(Step::Verifying, done, both);
+    })
+    .await?;
+    let Some(taken) = taken else {
         return Ok(false);
     };
+    // A folder is compared many files at a time, which no single position tells how far.
+    reporter.progress(
+        Step::Verifying,
+        size,
+        if kind == Kind::File { both } else { 0 },
+        None,
+    );
+    let mut compared = None;
+    let comparing = |read: Option<u64>| {
+        compared = read.map(|read| compared.unwrap_or(0).max(read.min(size)));
+        match compared {
+            Some(read) => reporter.progress_throttled(Step::Verifying, size + read, both),
+            None => reporter.progress(Step::Verifying, 0, 0, None),
+        }
+    };
     let verified = tokio::select! {
-        verified = backend.cryptcheck(local, name, kind) => verified,
+        verified = backend.cryptcheck(local, name, kind, comparing) => verified,
         () = cancel.cancelled() => return Ok(false),
     };
     verified.map_err(|error| format!("the stored copy does not match the original: {error}"))?;

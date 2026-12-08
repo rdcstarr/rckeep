@@ -114,7 +114,7 @@ pub async fn renamed(backend: &Backend, log: &common::Log, from: &str, to: &str)
 /// Asserts that `name` is stored whole, as `source` is.
 pub async fn assert_whole(backend: &Backend, source: &TempDir, name: &str, kind: Kind) {
     backend
-        .cryptcheck(&source.path().join("item"), name, kind)
+        .cryptcheck(&source.path().join("item"), name, kind, |_| {})
         .await
         .unwrap_or_else(|error| panic!("{name}: {error}"));
 }

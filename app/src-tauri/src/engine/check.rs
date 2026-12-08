@@ -6,9 +6,15 @@
 
 use std::path::Path;
 use std::process::Stdio;
+use std::time::Duration;
 
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
+
+use crate::file_position;
+
+/// How often the check is asked how far it has read.
+const FOLLOW_EVERY: Duration = Duration::from_millis(250);
 
 /// The environment variables that define the remote `name` of type `kind` with the given options.
 pub fn remote_env(name: &str, kind: &str, parameters: &[(&str, String)]) -> Vec<(String, String)> {
@@ -29,7 +35,8 @@ const NOT_COMPARED: &str = "hashes could not be checked";
 ///
 /// Of a whole folder, `.DS_Store` and `._*` files are left out on both sides.
 /// A storage that reports no hash is read back and compared whole. With `only`, just that one file of `local` is compared, found by name in `remote` without
-/// listing it (rclone cannot check a single file against a crypt remote any other way). Dropping
+/// listing it (rclone cannot check a single file against a crypt remote any other way). With `watched`, `progress` hears how far the check has read into that file
+/// whenever that can be learned, and `None` once it reads what it cannot follow. Dropping
 /// the returned future kills the process, which is how a cancel stops it. Success means every
 /// file matched; the error carries the tail of rclone's log otherwise.
 pub async fn cryptcheck(
@@ -38,15 +45,41 @@ pub async fn cryptcheck(
     local: &Path,
     remote: &str,
     only: Option<&str>,
+    watched: Option<&Path>,
+    mut progress: impl FnMut(Option<u64>),
 ) -> Result<(), String> {
-    let log = run(binary, env, &["cryptcheck"], local, remote, only).await?;
+    let log = run(
+        binary,
+        env,
+        &["cryptcheck"],
+        local,
+        remote,
+        only,
+        watched,
+        &mut progress,
+    )
+    .await?;
     if log.contains(NOT_COMPARED) {
-        run(binary, env, &["check", "--download"], local, remote, only).await?;
+        // Reading the copy back is not a read of the original that can be followed.
+        progress(None);
+        run(
+            binary,
+            env,
+            &["check", "--download"],
+            local,
+            remote,
+            only,
+            None,
+            &mut progress,
+        )
+        .await?;
     }
     Ok(())
 }
 
-/// Runs one rclone check of `local` against `remote` and returns its log; a difference is an error.
+/// Runs one rclone check of `local` against `remote` and returns its log, telling `progress` how far it has read into `watched`; a
+/// difference is an error.
+#[allow(clippy::too_many_arguments)]
 async fn run(
     binary: &Path,
     env: &[(String, String)],
@@ -54,6 +87,8 @@ async fn run(
     local: &Path,
     remote: &str,
     only: Option<&str>,
+    watched: Option<&Path>,
+    progress: &mut impl FnMut(Option<u64>),
 ) -> Result<String, String> {
     let mut command = Command::new(binary);
     // The log says what was not compared, so nothing in the environment may make it quieter.
@@ -88,10 +123,20 @@ async fn run(
             .map_err(|error| error.to_string())?;
     }
     drop(stdin);
-    let output = child
-        .wait_with_output()
-        .await
-        .map_err(|error| error.to_string())?;
+    let pid = child.id();
+    let output = child.wait_with_output();
+    tokio::pin!(output);
+    let output = loop {
+        tokio::select! {
+            output = &mut output => break output.map_err(|error| error.to_string())?,
+            () = tokio::time::sleep(FOLLOW_EVERY), if watched.is_some() => {
+                // Before rclone opens the file and after it closes it there is nothing to read, which is not news.
+                if let Some(read) = pid.zip(watched).and_then(|(pid, file)| file_position::read_so_far(pid, file)) {
+                    progress(Some(read));
+                }
+            }
+        }
+    };
     let log = String::from_utf8_lossy(&output.stderr);
     if output.status.success() {
         return Ok(log.into_owned());

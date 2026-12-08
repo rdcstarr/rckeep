@@ -84,30 +84,43 @@ type PanelState = "running" | "verifying" | "failed" | "approval" | "unreachable
 
 /** A transfer of the panel's fake list, with the plain values the panel states share. */
 function fake(overrides: Partial<TransferProgress> & Pick<TransferProgress, "id" | "name">): Omit<TransferProgress, "seq" | "finishedAt"> {
-  return { kind: "upload", step: "uploading", bytes: 1_200_000_000, totalBytes: 4_800_000_000, etaSeconds: 3360, error: null, savedTo: null, ...overrides };
+  return {
+    kind: "upload",
+    step: "uploading",
+    bytes: 1_200_000_000,
+    totalBytes: 4_800_000_000,
+    percent: 31,
+    measured: true,
+    cancelling: false,
+    size: 4_800_000_000,
+    etaSeconds: 3360,
+    error: null,
+    savedTo: null,
+    ...overrides,
+  };
 }
 
 /** The transfers the panel already holds when it opens in each state, as the backend would answer `transfers`. */
 const PANEL_TRANSFERS: Record<PanelState, Array<ReturnType<typeof fake>>> = {
   running: [
     fake({ id: "u1", name: "proiecte-vechi-2019" }),
-    fake({ id: "u2", name: "poze-vacanta-grecia-2023.zip", step: "queued", bytes: 0, totalBytes: 0, etaSeconds: null }),
-    fake({ id: "u3", name: "facturi-2022", step: "queued", bytes: 0, totalBytes: 0, etaSeconds: null }),
+    fake({ id: "u2", name: "poze-vacanta-grecia-2023.zip", step: "queued", bytes: 0, totalBytes: 0, percent: 0, etaSeconds: null }),
+    fake({ id: "u3", name: "facturi-2022", step: "queued", bytes: 0, totalBytes: 0, percent: 0, etaSeconds: null }),
   ],
-  verifying: [fake({ id: "u1", name: "proiecte-vechi-2019", step: "verifying", bytes: 0, etaSeconds: null })],
+  verifying: [fake({ id: "u1", name: "proiecte-vechi-2019", step: "verifying", bytes: 0, percent: 50, measured: false, etaSeconds: null })],
   failed: [
     fake({ id: "u1", name: "facturi-2022", step: "failed", etaSeconds: null, error: "Storage answered 503 while sending part 12." }),
-    fake({ id: "d1", kind: "download", name: "backup-telefon.tar", step: "done", bytes: 58_000_000, totalBytes: 58_000_000, etaSeconds: null, savedTo: "/Users/me/Downloads/backup-telefon.tar" }),
+    fake({ id: "d1", kind: "download", name: "backup-telefon.tar", step: "done", bytes: 58_000_000, totalBytes: 58_000_000, percent: 100, size: 58_000_000, etaSeconds: null, savedTo: "/Users/me/Downloads/backup-telefon.tar" }),
   ],
   approval: [fake({ id: "u1", name: "proiecte-vechi-2019" })],
   unreachable: [],
   empty: [],
   quitting: [],
   renaming: [],
-  longname: [fake({ id: "u1", name: ARCHIVES[2].name }), fake({ id: "d1", kind: "download", name: "export-baza-date-cu-un-nume-foarte-lung-care-nu-incape-pe-un-singur-rand.zip", step: "done", etaSeconds: null })],
+  longname: [fake({ id: "u1", name: ARCHIVES[2].name }), fake({ id: "d1", kind: "download", name: "export-baza-date-cu-un-nume-foarte-lung-care-nu-incape-pe-un-singur-rand.zip", step: "done", percent: 100, etaSeconds: null })],
   finished: [
-    fake({ id: "u1", name: "proiecte-vechi-2019", step: "done", bytes: 4_800_000_000, etaSeconds: null }),
-    fake({ id: "d1", kind: "download", name: "backup-telefon.tar", step: "done", bytes: 58_000_000, totalBytes: 58_000_000, etaSeconds: null, savedTo: "/Users/me/Downloads/backup-telefon.tar" }),
+    fake({ id: "u1", name: "proiecte-vechi-2019", step: "done", bytes: 4_800_000_000, percent: 100, etaSeconds: null }),
+    fake({ id: "d1", kind: "download", name: "backup-telefon.tar", step: "done", bytes: 58_000_000, totalBytes: 58_000_000, percent: 100, size: 58_000_000, etaSeconds: null, savedTo: "/Users/me/Downloads/backup-telefon.tar" }),
   ],
 };
 
@@ -159,20 +172,38 @@ function clearFinishedTransfers() {
   void emit(TRANSFERS_CLEARED_EVENT, { seq: lastSeq });
 }
 
+/** The timer of each fake transfer still replaying, by id, so a cancel can stop it. */
+const TIMERS = new Map<string, ReturnType<typeof setInterval>>();
+
+/** How long a fake transfer takes to stop once it was asked to, as a real one does while it undoes what it stored. */
+const CANCEL_DELAY = 1500;
+
+/** Stops a fake transfer: it shows it is cancelling at once and ends cancelled once the delay has passed. */
+function cancelSimulated(id: string) {
+  const last = TRANSFER_LIST.get(id);
+  if (!last || isFinished(last.step) || last.cancelling) return;
+  clearInterval(TIMERS.get(id));
+  TIMERS.delete(id);
+  publish({ ...last, cancelling: true });
+  setTimeout(() => publish({ ...last, step: "cancelled", cancelling: true, etaSeconds: null }), CANCEL_DELAY);
+}
+
 /** Replays a fake upload, download or unzip through the transfer event, ending in `last`. */
 function simulate(kind: TransferProgress["kind"], name: string, last: "done" | "failed" = "done") {
   const id = `${kind}-${name}-${Math.random().toString(36).slice(2, 8)}`;
   const total = 4_000_000_000;
   const phases: TransferProgress["step"][] =
     kind === "upload"
-      ? ["uploading", "verifying"]
+      ? ["preparing", "uploading", "verifying"]
       : kind === "rename"
         ? ["moving"]
         : kind === "convert"
-          ? ["downloading", name.endsWith(".zip") ? "zipping" : "unpacking", "uploading", "verifying"]
+          ? ["downloading", name.endsWith(".zip") ? "zipping" : "unpacking", "preparing", "uploading", "verifying"]
           : [kind === "unzip" ? "unpacking" : "downloading"];
+  // A plain upload is four equal shares: preparing a quarter, uploading a quarter, the check's two reads a half.
+  const shares = kind === "upload" ? [25, 25, 50] : phases.map(() => 100 / phases.length);
   const ticksPerPhase = 6;
-  const send = (step: TransferProgress["step"], bytes: number) =>
+  const send = (step: TransferProgress["step"], bytes: number, reached: number, measured = true) =>
     publish({
       id,
       kind,
@@ -180,23 +211,35 @@ function simulate(kind: TransferProgress["kind"], name: string, last: "done" | "
       step,
       bytes,
       totalBytes: total,
+      percent: Math.floor(reached),
+      measured,
+      cancelling: false,
+      size: total,
       etaSeconds: step === "done" || step === "failed" || step === "queued" ? null : Math.round(((total - bytes) / total) * 5000),
       error: step === "failed" ? "Storage answered 503 while sending part 12." : null,
       savedTo: step === "done" && kind !== "upload" ? `/Users/me/Downloads/${name}` : null,
     });
 
-  send(kind === "upload" || kind === "convert" ? "queued" : phases[0], 0);
+  send(kind === "upload" || kind === "convert" ? "queued" : phases[0], 0, 0);
   let tick = 0;
+  let percent = 0;
   const timer = setInterval(() => {
     const phase = Math.floor(tick / ticksPerPhase);
     if (phase >= phases.length) {
       clearInterval(timer);
-      send(last, total);
+      TIMERS.delete(id);
+      send(last, total, last === "done" ? 100 : percent);
       return;
     }
     tick += 1;
-    send(phases[phase], (((tick - 1) % ticksPerPhase) + 1) * (total / ticksPerPhase));
+    const within = (((tick - 1) % ticksPerPhase) + 1) / ticksPerPhase;
+    const before = shares.slice(0, phase).reduce((sum, share) => sum + share, 0);
+    // The check's first read gives no reading, so the bar keeps its value and pulses.
+    const unmeasured = phases[phase] === "verifying" && within <= 0.5;
+    percent = unmeasured ? before : before + shares[phase] * within;
+    send(phases[phase], within * total, percent, !unmeasured);
   }, 700);
+  TIMERS.set(id, timer);
   return id;
 }
 
@@ -352,6 +395,7 @@ export function installMockBackend() {
           return simulate("convert", String(args.name));
         }
         case "cancel_transfer":
+          cancelSimulated(String(args.id));
           return null;
         case "transfers":
           return [...TRANSFER_LIST.values()];

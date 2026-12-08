@@ -606,7 +606,11 @@ async fn two_renames_of_two_archives_to_one_name_leave_both_whole_and_no_name_he
             let mut whole = Vec::new();
             for name in listed(&first).await {
                 let item = content.path().join("item");
-                if first.cryptcheck(&item, &name, Kind::File).await.is_ok() {
+                if first
+                    .cryptcheck(&item, &name, Kind::File, |_| {})
+                    .await
+                    .is_ok()
+                {
                     whole.push(name);
                 }
             }

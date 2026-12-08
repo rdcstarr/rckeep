@@ -98,22 +98,20 @@ impl State {
         }
     }
 
-    /// The icon's title: the bytes done of every unfinished transfer over the bytes they expect, or `None` when none has a size yet.
+    /// The icon's title: the percent of every running transfer weighed by its size, or `None` when none is running.
+    ///
+    /// A waiting one counts nothing until it starts.
     fn title(&self) -> Option<String> {
-        let (done, expected) = self
+        let (done, weight) = self
             .items
             .iter()
-            .filter(|item| !item.step.is_finished())
-            .fold((0u128, 0u128), |(done, expected), item| {
-                // Verifying has sent everything and has no byte progress of its own.
-                let shown = if item.step == Step::Verifying {
-                    item.total_bytes
-                } else {
-                    item.bytes
-                };
-                (done + shown as u128, expected + item.total_bytes as u128)
+            .filter(|item| !item.step.is_finished() && item.step != Step::Queued)
+            .fold((0u128, 0u128), |(done, weight), item| {
+                // An empty item still counts, as one byte.
+                let size = u128::from(item.size.max(1));
+                (done + u128::from(item.percent) * size, weight + size)
             });
-        (expected > 0).then(|| format!("{}%", (done * 100 / expected).min(100)))
+        (weight > 0).then(|| format!("{}%", done / weight))
     }
 }
 

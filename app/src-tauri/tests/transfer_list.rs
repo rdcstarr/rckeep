@@ -7,15 +7,19 @@ use rckeep_lib::transfers::{Step, TransferKind, TransferProgress};
 
 const GB: u64 = 1_000_000_000;
 
-/// A progress of an upload in `step` with the given byte counters.
-fn event(id: &str, step: Step, bytes: u64, total_bytes: u64) -> TransferProgress {
+/// A progress of an upload in `step`, its bar at `percent`, of an item of `size` bytes.
+fn event(id: &str, step: Step, percent: u8, size: u64) -> TransferProgress {
     TransferProgress {
         id: id.into(),
         kind: TransferKind::Upload,
         name: "x".into(),
         step,
-        bytes,
-        total_bytes,
+        bytes: 0,
+        total_bytes: 0,
+        percent,
+        measured: true,
+        cancelling: false,
+        size,
         eta_seconds: None,
         error: None,
         saved_to: None,
@@ -116,10 +120,10 @@ fn only_the_twenty_most_recently_finished_are_kept() {
 }
 
 #[test]
-fn the_title_sums_the_bytes_of_every_unfinished_transfer() {
+fn the_title_weighs_the_bar_of_every_running_transfer_by_its_size() {
     let title = title_after(&[
-        event("up", Step::Uploading, 20 * GB, 40 * GB),
-        event("down", Step::Downloading, 5 * GB / 2, 10 * GB),
+        event("up", Step::Uploading, 50, 40 * GB),
+        event("down", Step::Downloading, 25, 10 * GB),
     ]);
     assert_eq!(title.as_deref(), Some("45%"));
 }
@@ -127,30 +131,32 @@ fn the_title_sums_the_bytes_of_every_unfinished_transfer() {
 #[test]
 fn a_waiting_transfer_adds_nothing() {
     let title = title_after(&[
-        event("up", Step::Uploading, 20 * GB, 40 * GB),
+        event("up", Step::Uploading, 50, 40 * GB),
         event("waiting", Step::Queued, 0, 0),
     ]);
     assert_eq!(title.as_deref(), Some("50%"));
 }
 
 #[test]
-fn a_verifying_transfer_counts_as_fully_sent() {
-    let title = title_after(&[
-        event("a", Step::Verifying, 0, 50),
-        event("b", Step::Uploading, 0, 50),
-    ]);
-    assert_eq!(title.as_deref(), Some("50%"));
+fn an_upload_being_prepared_shows_its_bar_and_not_nothing() {
+    // Half of the file read, which is half of the first of its four passes.
+    let title = title_after(&[event("up", Step::Preparing, 12, 40 * GB)]);
+    assert_eq!(title.as_deref(), Some("12%"));
 }
 
 #[test]
-fn the_title_is_floored_and_never_above_a_hundred() {
+fn the_title_is_floored_and_an_empty_item_still_counts() {
     assert_eq!(
-        title_after(&[event("a", Step::Uploading, 2, 3)]).as_deref(),
-        Some("66%")
+        title_after(&[
+            event("a", Step::Uploading, 33, 1),
+            event("b", Step::Uploading, 34, 2)
+        ])
+        .as_deref(),
+        Some("33%")
     );
     assert_eq!(
-        title_after(&[event("a", Step::Uploading, 30, 20)]).as_deref(),
-        Some("100%")
+        title_after(&[event("a", Step::Verifying, 80, 0)]).as_deref(),
+        Some("80%")
     );
 }
 
@@ -161,16 +167,16 @@ fn the_title_changes_only_when_it_differs_and_clears_when_the_last_one_ends() {
         event("a", Step::Uploading, 25, 100),
         event("a", Step::Uploading, 25, 100),
         event("b", Step::Queued, 0, 0),
-        event("a", Step::Uploading, 100, 100),
+        event("a", Step::Verifying, 99, 100),
         event("a", Step::Done, 100, 100),
-        event("b", Step::Verifying, 0, 50),
-        event("b", Step::Failed, 0, 50),
-        event("b", Step::Failed, 0, 50),
+        event("b", Step::Verifying, 60, 50),
+        event("b", Step::Failed, 60, 50),
+        event("b", Step::Failed, 60, 50),
     ]);
     let shown: Vec<Option<&str>> = shown.iter().map(|title| title.as_deref()).collect();
     assert_eq!(
         shown,
-        [Some("25%"), Some("100%"), None, Some("100%"), None],
-        "a title is shown only when it changes, and cleared once nothing unfinished has a size"
+        [Some("25%"), Some("99%"), None, Some("60%"), None],
+        "a title is shown only when it changes, and cleared once nothing is running"
     );
 }
