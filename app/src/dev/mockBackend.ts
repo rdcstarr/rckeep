@@ -279,6 +279,9 @@ function installMockUpdater() {
   });
 }
 
+/** Whether the fake Mac opens Rckeep at login, kept for the life of the page. */
+let openAtLogin = false;
+
 /** Installs Tauri's `mockIPC` with a fake backend chosen by `?scenario=`, for the browser preview only. */
 export function installMockBackend() {
   const scenario = (param("scenario") ?? "ready") as Scenario;
@@ -441,6 +444,15 @@ export function installMockBackend() {
           return null;
         case "open_legal_page":
           window.open(`https://rckeep.com/${args.page}`, "_blank", "noopener");
+          return null;
+        case "open_at_login":
+          return openAtLogin;
+        case "set_open_at_login":
+          // `?login=refused` plays a Mac that refuses to change its login items.
+          if (param("login") === "refused") throw "The login item could not be changed.";
+          openAtLogin = Boolean(args.on);
+          return openAtLogin;
+        case "relaunch":
           return null;
         case "begin_update":
           return true;

@@ -289,6 +289,16 @@ export const updateLockApi = {
   endUpdate: () => invoke<void>("end_update"),
 };
 
+/** The app's own life on this Mac: restarting it and opening it at login. */
+export const appApi = {
+  /** Restarts the app into the freshly installed version; never resolves. */
+  relaunch: () => invoke<void>("relaunch"),
+  /** Whether Rckeep opens at login on this Mac. */
+  openAtLogin: () => invoke<boolean>("open_at_login"),
+  /** Turns opening at login on or off; resolves to what is really set afterwards, rejects when the Mac refuses. */
+  setOpenAtLogin: (on: boolean) => invoke<boolean>("set_open_at_login", { on }),
+};
+
 /** Subscribes to transfer progress; resolves to the function that unsubscribes. */
 export function onTransferProgress(handler: (progress: TransferProgress) => void): Promise<UnlistenFn> {
   return listen<TransferProgress>(TRANSFER_EVENT, (event) => handler(event.payload));

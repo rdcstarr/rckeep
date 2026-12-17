@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { SymbolIcon } from "@/components/NativeIcons";
 import AccountPage from "@/components/settings/AccountPage";
 import StoragePage from "@/components/settings/StoragePage";
+import LoginRow from "@/components/settings/LoginRow";
 import UpdateRow from "@/components/settings/UpdateRow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -154,6 +155,7 @@ export default function Settings({
               </TabsContent>
               <TabsContent value="app">
                 <UpdateRow updater={updater} />
+                <LoginRow />
                 {account && <LegalLine account={account} className="mt-3" />}
               </TabsContent>
             </div>

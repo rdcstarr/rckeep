@@ -5,13 +5,15 @@
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter as _, Runtime, State};
+use tauri::{AppHandle, Emitter as _, Manager as _, Runtime, State};
+use tauri_plugin_autostart::AutoLaunchManager;
 use zeroize::Zeroizing;
 
 use crate::backend::{Backend, SaveFailure};
 use crate::clipboard::SecretClipboard;
 use crate::connection::{ConnectionInput, SavedConnection, TestResult};
 use crate::contents::ContentEntry;
+use crate::launch;
 use crate::legal::LegalPage;
 use crate::library::{Archive, DropItem, NameCheck};
 use crate::preview::PreviewResult;
@@ -290,4 +292,43 @@ pub fn clear_finished_transfers<R: Runtime>(app: AppHandle<R>, backend: State<'_
 #[tauri::command]
 pub fn quitting() -> Option<Quitting> {
     tray::quitting()
+}
+
+/// The login item's manager, or the reason there is none, as an app without the autostart plugin (a test app) has no login item.
+fn login_item<R: Runtime>(app: &AppHandle<R>) -> Result<State<'_, AutoLaunchManager>, String> {
+    app.try_state::<AutoLaunchManager>()
+        .ok_or_else(|| "open at login is not available".to_string())
+}
+
+/// Whether Rckeep is set to open when this Mac's owner logs in.
+#[tauri::command]
+pub fn open_at_login<R: Runtime>(app: AppHandle<R>) -> Result<bool, String> {
+    login_item(&app)?.is_enabled().map_err(|e| e.to_string())
+}
+
+/// Turns opening at login on or off and answers what is really set afterwards.
+#[tauri::command]
+pub fn set_open_at_login<R: Runtime>(app: AppHandle<R>, on: bool) -> Result<bool, String> {
+    let item = login_item(&app)?;
+    if on { item.enable() } else { item.disable() }.map_err(|e| e.to_string())?;
+    let set = item.is_enabled().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    let _ = app.run_on_main_thread(move || {
+        if let Some(main) = objc2::MainThreadMarker::new() {
+            launch::follow_login_item(main, set);
+        }
+    });
+    Ok(set)
+}
+
+/// Starts Rckeep again as a launch by hand, so an update installed in a session started at login comes back with its window.
+///
+/// Sync, so that Tauri runs it on the main thread, where a restart skips the exit events and goes straight to the new process.
+#[tauri::command]
+pub fn relaunch<R: Runtime>(app: AppHandle<R>) {
+    crate::before_exit(&app);
+    app.cleanup_before_exit();
+    let mut env = app.env();
+    env.args_os = launch::without_login(&env.args_os);
+    tauri::process::restart(&env);
 }

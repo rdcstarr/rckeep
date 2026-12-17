@@ -13,10 +13,14 @@ export interface Call {
 
 /** Installs `mockIPC` answering the given commands, and returns the log of every command received; a Mac with no account answers the account commands unless a test says otherwise. */
 export function mockBackend(given: Handlers): Call[] {
+  // Whether the fake Mac opens Rckeep at login; a test makes the change fail with its own `set_open_at_login`.
+  let openAtLogin = false;
   const handlers: Handlers = {
     account_state: () => accountState(),
     account_approvals: () => [],
     transfers: () => [],
+    open_at_login: () => openAtLogin,
+    set_open_at_login: (args) => (openAtLogin = Boolean(args.on)),
     // Asking the service now answers with the account as it is, which is what the test says it is.
     account_sync: (args) => (given.account_state ?? (() => accountState()))(args),
     ...given,

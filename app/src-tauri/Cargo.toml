@@ -1,6 +1,6 @@
 [package]
 name = "rckeep"
-version = "0.3.11"
+version = "0.3.12"
 description = "Encrypted cold archive for macOS"
 authors = ["Rckeep"]
 edition = "2024"
@@ -40,7 +40,7 @@ unicode-normalization = "0.1"
 rustix = { version = "1", features = ["fs"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "time"] }
 tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
+tauri-plugin-autostart = "2"
 argon2 = { version = "0.6", features = ["zeroize"] }
 hkdf = "0.13"
 sha2 = "0.11"

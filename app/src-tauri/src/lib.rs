@@ -13,6 +13,7 @@ pub mod download;
 pub mod engine;
 pub mod file_position;
 pub mod keys;
+pub mod launch;
 pub mod legal;
 pub mod library;
 pub mod localfs;
@@ -88,6 +89,9 @@ pub fn with_commands<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R
         commands::transfers,
         commands::clear_finished_transfers,
         commands::quitting,
+        commands::open_at_login,
+        commands::set_open_at_login,
+        commands::relaunch,
         account::commands::account_state,
         account::commands::account_set_server,
         account::commands::account_check_password,
@@ -166,17 +170,40 @@ fn follow_window<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     }
 }
 
+/// Stops the backend and clears the secret clipboard, which every way out of the app does first.
+pub fn before_exit<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(backend) = app.try_state::<Backend>() {
+        backend.shutdown();
+    }
+    if let Some(clipboard) = app.try_state::<Arc<SecretClipboard>>() {
+        clipboard.clear();
+    }
+}
+
 /// Builds the Tauri application with its plugins and runs it until it is quit.
 ///
 /// On macOS it lives in the menu bar: no Dock icon, a tray icon, and closing the window only hides it.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let menu_bar = cfg!(target_os = "macos");
+    let login = launch::is_login_launch(&std::env::args_os().collect::<Vec<_>>());
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init());
+        // The name becomes the login item's file, `~/Library/LaunchAgents/com.rckeep.desktop.plist`, and its launchd
+        // label, so it never changes. On macOS the builder defaults to that Launch Agent.
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name("com.rckeep.desktop")
+                .arg(launch::LOGIN_ARG)
+                .build(),
+        );
+    // A start at login takes the focus from nobody: the owner may already be typing in another app.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.activate_ignoring_other_apps(!login);
+    }
     builder = builder.on_window_event(move |window, event| {
         if menu_bar {
             tray::hide_on_close(window, event);
@@ -184,7 +211,9 @@ pub fn run() {
         }
         follow_window(window, event);
     });
-    let app = preview_protocol::with_previews(with_commands(builder))
+    // Only the macOS login launch changes the app's activation policy before it runs.
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut app = preview_protocol::with_previews(with_commands(builder))
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
     // Managed after the build because the backend emits through the app handle that only exists now.
@@ -209,12 +238,20 @@ pub fn run() {
         launched.account_refresh().await;
     });
     if menu_bar {
-        // The window opens at launch, so the app starts as a regular Dock app; closing the window turns it into a
-        // menu-bar-only one (tray::hide_on_close).
+        // A launch by hand shows the window and starts as a regular Dock app; closing the window turns it into a
+        // menu-bar-only one (tray::hide_on_close). A launch at login never shows the window, so it starts as one.
         tray::install(app.handle()).expect("the menu bar icon can be created");
         #[cfg(target_os = "macos")]
         {
+            if login {
+                // Set before the loop runs, which is what keeps the Dock icon from flashing.
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
             let main = objc2::MainThreadMarker::new().expect("the app is built on the main thread");
+            launch::follow_login_item(
+                main,
+                commands::open_at_login(app.handle().clone()).unwrap_or(false),
+            );
             let handle = app.handle().clone();
             let added = terminate::ask_first(main, move || tray::may_quit(&handle));
             if !added {
@@ -224,7 +261,9 @@ pub fn run() {
             }
         }
     }
-    app.run(|app, event| match event {
+    app.run(move |app, event| match event {
+        // Without a menu bar icon the window is the only way in, whatever started the app.
+        RunEvent::Ready if !(menu_bar && login) => tray::show_main(app),
         // Opened again from Applications or Spotlight while the window is hidden.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => tray::show_main(app),
@@ -235,14 +274,7 @@ pub fn run() {
             api.prevent_exit();
             tray::request_quit(app);
         }
-        RunEvent::Exit => {
-            if let Some(backend) = app.try_state::<Backend>() {
-                backend.shutdown();
-            }
-            if let Some(clipboard) = app.try_state::<Arc<SecretClipboard>>() {
-                clipboard.clear();
-            }
-        }
+        RunEvent::Exit => before_exit(app),
         _ => {}
     });
 }

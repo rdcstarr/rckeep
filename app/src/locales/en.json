@@ -261,6 +261,11 @@
     "failed": "The file could not be prepared for preview.",
     "truncated": "Showing the first 1 MB."
   },
+  "login": {
+    "label": "Open at login",
+    "hint": "Rckeep starts in the menu bar when you log in to this Mac.",
+    "failed": "Open at login could not be changed. Try again."
+  },
   "update": {
     "to": "Update to {{version}}",
     "downloading": "Downloading… {{percent}}%",

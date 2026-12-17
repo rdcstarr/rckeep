@@ -10,7 +10,6 @@
     "core:window:allow-start-dragging",
     "dialog:default",
     "os:default",
-    "updater:default",
-    "process:allow-restart"
+    "updater:default"
   ]
 }

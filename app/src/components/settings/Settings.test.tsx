@@ -12,9 +12,9 @@ vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }),
 }));
 
-/** Starts the app on a connected Mac whose account is `account`. */
+/** Starts the app on a connected Mac whose account is `account` and returns the log of the commands it sends. */
 function launch(account: AccountState, handlers: Handlers = {}) {
-  mockBackend({
+  const calls = mockBackend({
     stage: () => "ready",
     saved_connection: () => ({ address: "https://s3.example.com", bucket: "my-bucket", accessKeyId: "GK1" }),
     list_archives: () => [],
@@ -22,6 +22,7 @@ function launch(account: AccountState, handlers: Handlers = {}) {
     ...handlers,
   });
   render(<App />);
+  return calls;
 }
 
 /** Presses the gear and returns the Settings dialog. */
@@ -184,6 +185,105 @@ test("the App page's action checks for updates and says what it found", async ()
   fireEvent.click(await within(dialog).findByRole("button", { name: "Check for updates" }));
 
   expect(await within(dialog).findByText("You have the latest version.")).toBeTruthy();
+});
+
+/** The Open at login switch of the App page. */
+const loginSwitch = (dialog: HTMLElement) => within(dialog).findByRole("switch", { name: "Open at login" });
+
+test("the Open at login switch is off until the owner turns it on", async () => {
+  launch(signedIn());
+  const dialog = await openSettings();
+  await openPage("App");
+
+  const login = await loginSwitch(dialog);
+  await waitFor(() => expect((login as HTMLButtonElement).disabled).toBe(false));
+  expect(login.getAttribute("aria-checked")).toBe("false");
+  expect(login.getAttribute("aria-describedby")).toBeTruthy();
+  expect(within(dialog).getByText("Rckeep starts in the menu bar when you log in to this Mac.").id).toBe(
+    login.getAttribute("aria-describedby"),
+  );
+});
+
+test("turning Open at login on sets it and the switch stays on when Settings is opened again", async () => {
+  const calls = launch(signedIn());
+  const dialog = await openSettings();
+  await openPage("App");
+  const login = await loginSwitch(dialog);
+  await waitFor(() => expect((login as HTMLButtonElement).disabled).toBe(false));
+
+  fireEvent.click(login);
+  await waitFor(() => expect(login.getAttribute("aria-checked")).toBe("true"));
+  expect(calls.filter((call) => call.command === "set_open_at_login").map((call) => call.args)).toEqual([{ on: true }]);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const reopened = await openSettings();
+  await openPage("App");
+  await waitFor(async () => expect((await loginSwitch(reopened)).getAttribute("aria-checked")).toBe("true"));
+});
+
+test("turning Open at login off removes it and the switch stays off when Settings is opened again", async () => {
+  const calls = launch(signedIn());
+  const dialog = await openSettings();
+  await openPage("App");
+  const login = await loginSwitch(dialog);
+  await waitFor(() => expect((login as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(login);
+  await waitFor(() => expect(login.getAttribute("aria-checked")).toBe("true"));
+  await waitFor(() => expect((login as HTMLButtonElement).disabled).toBe(false));
+
+  fireEvent.click(login);
+  await waitFor(() => expect(login.getAttribute("aria-checked")).toBe("false"));
+  expect(calls.filter((call) => call.command === "set_open_at_login").map((call) => call.args)).toEqual([{ on: true }, { on: false }]);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const reopened = await openSettings();
+  await openPage("App");
+  await waitFor(async () => expect((await loginSwitch(reopened)).getAttribute("aria-checked")).toBe("false"));
+});
+
+test("when the Mac refuses the change the switch returns to what is set and the page says so, until a change works", async () => {
+  let refusing = true;
+  launch(signedIn(), {
+    set_open_at_login: (args) => {
+      if (refusing) throw "The login item could not be changed.";
+      return args.on;
+    },
+  });
+  const dialog = await openSettings();
+  await openPage("App");
+  const login = await loginSwitch(dialog);
+  await waitFor(() => expect((login as HTMLButtonElement).disabled).toBe(false));
+
+  fireEvent.click(login);
+
+  expect(await within(dialog).findByText("Open at login could not be changed. Try again.")).toBeTruthy();
+  await waitFor(() => expect((login as HTMLButtonElement).disabled).toBe(false));
+  expect(login.getAttribute("aria-checked")).toBe("false");
+
+  refusing = false;
+  fireEvent.click(login);
+
+  await waitFor(() => expect(login.getAttribute("aria-checked")).toBe("true"));
+  expect(within(dialog).queryByText("Open at login could not be changed. Try again.")).toBeNull();
+});
+
+test("the Open at login switch cannot be pressed until the setting has been read", async () => {
+  let answer: (on: boolean) => void = () => {};
+  const read = new Promise<boolean>((resolve) => (answer = resolve));
+  launch(signedIn(), { open_at_login: () => read });
+  const dialog = await openSettings();
+  await openPage("App");
+
+  const login = await loginSwitch(dialog);
+  expect((login as HTMLButtonElement).disabled).toBe(true);
+  expect(login.getAttribute("aria-checked")).toBe("false");
+
+  answer(true);
+
+  await waitFor(() => expect((login as HTMLButtonElement).disabled).toBe(false));
+  expect(login.getAttribute("aria-checked")).toBe("true");
 });
 
 test("the App page shows the legal line for the hosted service and its links ask for their pages", async () => {

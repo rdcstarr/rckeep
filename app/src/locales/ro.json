@@ -265,6 +265,11 @@
     "failed": "Fișierul nu a putut fi pregătit pentru previzualizare.",
     "truncated": "Se afișează primul 1 MB."
   },
+  "login": {
+    "label": "Deschide la autentificare",
+    "hint": "Rckeep pornește în bara de meniu când te autentifici pe acest Mac.",
+    "failed": "Deschiderea la autentificare nu a putut fi schimbată. Încearcă din nou."
+  },
   "update": {
     "to": "Actualizează la {{version}}",
     "downloading": "Se descarcă… {{percent}}%",

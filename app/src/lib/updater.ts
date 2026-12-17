@@ -1,7 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
-import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
-import { updateLockApi } from "@/lib/api";
+import { appApi, updateLockApi } from "@/lib/api";
 
 /** A step of an update download, as the updater plugin reports it. */
 export type UpdateEvent =
@@ -32,7 +31,7 @@ export interface UpdaterBackend {
 
 const tauriUpdater: UpdaterBackend = {
   check: () => check(),
-  relaunch: () => relaunch(),
+  relaunch: () => appApi.relaunch(),
   version: () => getVersion(),
   beginUpdate: () => updateLockApi.beginUpdate(),
   endUpdate: () => updateLockApi.endUpdate(),
